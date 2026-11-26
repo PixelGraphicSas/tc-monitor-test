@@ -2162,6 +2162,32 @@ const firebaseConfig = {
   appId: "1:1023587303441:web:58a80ffb648ae7fc98b1b0"
 };
 
+// ============================================================
+// MODO TEST: datos y almacenamiento local totalmente separados de producción.
+// Se activa en localhost, con ?test=1, o si la ruta contiene "test"
+// (p. ej. pixelgraphicsas.github.io/tc-monitor-test/).
+// ============================================================
+const IS_TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
+  || /[?&]test=1\b/.test(location.search)
+  || /test/i.test(location.pathname);
+const ORG_ID = IS_TEST ? 'pixel-tc-monitor-test' : 'pixel-tc-monitor';
+if (IS_TEST) {
+  // localStorage compartido por origen en GitHub Pages: prefijar claves para no pisar producción
+  (function() {
+    var g = Storage.prototype.getItem, st = Storage.prototype.setItem, r = Storage.prototype.removeItem;
+    Storage.prototype.getItem = function(k) { return g.call(this, 'test_' + k); };
+    Storage.prototype.setItem = function(k, v) { return st.call(this, 'test_' + k, v); };
+    Storage.prototype.removeItem = function(k) { return r.call(this, 'test_' + k); };
+  })();
+  document.title = '[TEST] ' + document.title;
+  document.addEventListener('DOMContentLoaded', function() {
+    var b = document.createElement('div');
+    b.textContent = 'VERSIÓN DE PRUEBA — los datos no afectan la operación real';
+    b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:100000;background:#f59e0b;color:#000;font:600 11px monospace;text-align:center;padding:3px;pointer-events:none';
+    document.body.appendChild(b);
+  });
+}
+
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
 const db = firebase.firestore();
@@ -2172,7 +2198,7 @@ let fbSyncTimeout = null;
 // Save to Firestore (debounced to avoid excessive writes)
 async function saveToFirebase() {
   if (!currentUser) return;
-  var ORG_REF = db.collection('org').doc('pixel-tc-monitor');
+  var ORG_REF = db.collection('org').doc(ORG_ID);
   try {
     const configToSave = {
       ...config,
@@ -2234,7 +2260,7 @@ function scheduleFbSave() {
 }
 
 async function loadFromFirebase(uid) {
-  var ORG_REF = db.collection('org').doc('pixel-tc-monitor');
+  var ORG_REF = db.collection('org').doc(ORG_ID);
   try {
     const orgDoc = await ORG_REF.get();
     if (orgDoc.exists && orgDoc.data().config) {
@@ -5536,7 +5562,7 @@ auth.onAuthStateChanged(async (user) => {
     // Load data from Firebase
     const loaded = await loadFromFirebase(user.uid);
     try {
-      var userDoc = await db.collection('org').doc('pixel-tc-monitor').collection('usuarios').doc(user.uid).get();
+      var userDoc = await db.collection('org').doc(ORG_ID).collection('usuarios').doc(user.uid).get();
       if (userDoc.exists && userDoc.data().activo === false) {
         await auth.signOut();
         var errEl = document.getElementById('auth-error');
@@ -5546,7 +5572,7 @@ auth.onAuthStateChanged(async (user) => {
         return;
       }
       if (!userDoc.exists) {
-        await db.collection('org').doc('pixel-tc-monitor').collection('usuarios').doc(user.uid).set({
+        await db.collection('org').doc(ORG_ID).collection('usuarios').doc(user.uid).set({
           uid: user.uid,
           nombre: user.displayName || user.email.split('@')[0],
           email: user.email,
@@ -5754,7 +5780,7 @@ async function loadUsers() {
   var wrap = document.getElementById('users-list-wrap');
   if (!wrap) return;
   try {
-    var snap = await db.collection('org').doc('pixel-tc-monitor').collection('usuarios').get();
+    var snap = await db.collection('org').doc(ORG_ID).collection('usuarios').get();
     var users = [];
     snap.forEach(function(d) { users.push(Object.assign({ id: d.id }, d.data())); });
     users.sort(function(a, b) {
@@ -5873,7 +5899,7 @@ async function createNewUser() {
       btn.textContent = 'Crear usuario'; btn.disabled = false;
       return;
     }
-    await db.collection('org').doc('pixel-tc-monitor').collection('usuarios').doc(data.localId).set({
+    await db.collection('org').doc(ORG_ID).collection('usuarios').doc(data.localId).set({
       uid: data.localId, nombre: nombre, email: email, rol: rol, activo: true,
       creadoEn: firebase.firestore.FieldValue.serverTimestamp(),
       creadoPor: currentUser ? currentUser.email : 'sistema'
@@ -5902,7 +5928,7 @@ async function toggleUserStatus(uid, email, currentlyActive) {
   var action = currentlyActive ? 'desactivar' : 'activar';
   if (!confirm('¿Seguro que deseas ' + action + ' al usuario ' + email + '?')) return;
   try {
-    await db.collection('org').doc('pixel-tc-monitor').collection('usuarios').doc(uid).update({ activo: !currentlyActive });
+    await db.collection('org').doc(ORG_ID).collection('usuarios').doc(uid).update({ activo: !currentlyActive });
     showToast((!currentlyActive ? '✓ Usuario activado' : '✓ Usuario desactivado') + ': ' + email, 'ok');
     await loadUsers();
   } catch(e) { showToast('Error: ' + e.message, 'err'); }
@@ -5916,7 +5942,7 @@ async function deleteUser(uid, email) {
   if (!guardAdmin()) return;
   if (!confirm('¿Eliminar a ' + email + ' de la lista de usuarios?\n\nSolo lo elimina del registro de la app.')) return;
   try {
-    await db.collection('org').doc('pixel-tc-monitor').collection('usuarios').doc(uid).delete();
+    await db.collection('org').doc(ORG_ID).collection('usuarios').doc(uid).delete();
     showToast('✓ Usuario eliminado: ' + email, 'ok');
     await loadUsers();
   } catch(e) { showToast('Error al eliminar: ' + e.message, 'err'); }
@@ -5940,7 +5966,7 @@ var recibosTracking = {};     // key: periodoKey_txId
 // ----- Carga de asignaciones desde Firestore -----
 async function cargarAsignaciones() {
   try {
-    var snap = await db.collection('org').doc('pixel-tc-monitor')
+    var snap = await db.collection('org').doc(ORG_ID)
       .collection('asignaciones-recibos').get();
     asignacionesRecibos = [];
     snap.forEach(function(doc) {
@@ -5955,7 +5981,7 @@ async function cargarAsignaciones() {
 async function cargarRecibosTracking(periodoKey) {
   recibosTracking = {};
   try {
-    var snap = await db.collection('org').doc('pixel-tc-monitor')
+    var snap = await db.collection('org').doc(ORG_ID)
       .collection('recibos-tracking')
       .where('periodoKey', '==', periodoKey).get();
     snap.forEach(function(doc) {
@@ -5967,7 +5993,7 @@ async function cargarRecibosTracking(periodoKey) {
 }
 
 // ----- Buscar email asignado para una descripcion -----
-function buscarAsignacion(descripcion) {
+function buscarAsignacion(descripcion, fecha) {
   if (!descripcion) return null;
   var desc = descripcion.toLowerCase().trim();
   var encontrada = null;
@@ -5975,9 +6001,12 @@ function buscarAsignacion(descripcion) {
   asignacionesRecibos.forEach(function(a) {
     var keyword = (a.descripcion || '').toLowerCase().trim();
     if (!keyword) return;
+    // Si la asignación tiene fecha de compra, debe coincidir con la de la transacción
+    if (a.fecha && a.fecha !== (fecha || '')) return;
     // Match exacto o contenido
     if (desc === keyword || desc.indexOf(keyword) !== -1 || keyword.indexOf(desc) !== -1) {
-      var score = keyword.length;
+      // Una asignación con fecha exacta pesa más que una genérica
+      var score = keyword.length + (a.fecha ? 1000 : 0);
       if (score > mejorScore) {
         mejorScore = score;
         encontrada = a;
@@ -6004,7 +6033,7 @@ async function triggerRecibosWorkflow(extractos) {
     await cargarRecibosTracking(periodoKey);
 
     var nuevos = [];
-    var ORG_REF = db.collection('org').doc('pixel-tc-monitor');
+    var ORG_REF = db.collection('org').doc(ORG_ID);
     var ahora = new Date().toISOString();
 
     for (var i = 0; i < txEmpresariales.length; i++) {
@@ -6015,13 +6044,13 @@ async function triggerRecibosWorkflow(extractos) {
       // Si ya existe tracking, no crear de nuevo
       if (recibosTracking[trackKey]) continue;
 
-      var asignacion = buscarAsignacion(tx.descripcion);
+      var asignacion = buscarAsignacion(tx.descripcion, tx.fecha);
 
       var trackDoc = {
         periodoKey: periodoKey,
         txId: txId,
         descripcion: tx.descripcion || '',
-        valor: tx.monto || tx.montoCOP || 0,
+        valor: tx.valorOriginal || tx.cargoMes || 0,
         moneda: tx.moneda || 'COP',
         fecha: tx.fecha || '',
         emailResponsable: asignacion ? asignacion.emailResponsable : '',
@@ -6097,7 +6126,7 @@ async function enviarRecordatoriosRecibos() {
 
     // Registrar el envio en Firestore (el envio real se hace via Gmail MCP o Google Script)
     try {
-      await db.collection('org').doc('pixel-tc-monitor').collection('recibos-notif-log').add({
+      await db.collection('org').doc(ORG_ID).collection('recibos-notif-log').add({
         periodoKey: getPeriodKey(),
         tipo: 'recordatorio-manual',
         emailDestinatario: email,
@@ -6109,7 +6138,7 @@ async function enviarRecordatoriosRecibos() {
       // Actualizar campo recordadoEn en cada tracking
       for (var j = 0; j < grupo.items.length; j++) {
         var r = grupo.items[j];
-        await db.collection('org').doc('pixel-tc-monitor')
+        await db.collection('org').doc(ORG_ID)
           .collection('recibos-tracking').doc(r.id)
           .update({ recordadoEn: ahora });
         if (recibosTracking[r.id]) recibosTracking[r.id].recordadoEn = ahora;
@@ -6127,7 +6156,7 @@ async function enviarRecordatoriosRecibos() {
 // ----- Marcar recibo como recibido -----
 async function marcarReciboRecibido(trackKey, urlDrive) {
   try {
-    await db.collection('org').doc('pixel-tc-monitor')
+    await db.collection('org').doc(ORG_ID)
       .collection('recibos-tracking').doc(trackKey)
       .update({ estado: 'recibido', urlDrive: urlDrive || '', recibiidoEn: new Date().toISOString() });
     if (recibosTracking[trackKey]) {
@@ -6263,7 +6292,7 @@ async function cargarLogNotificaciones(periodoKey) {
   var logEl = document.getElementById('recibos-notif-log');
   if (!logEl) return;
   try {
-    var snap = await db.collection('org').doc('pixel-tc-monitor')
+    var snap = await db.collection('org').doc(ORG_ID)
       .collection('recibos-notif-log')
       .where('periodoKey', '==', periodoKey)
       .orderBy('fecha', 'desc').limit(20).get();
@@ -6319,12 +6348,18 @@ function _renderAsignacionesTable() {
     return;
   }
 
+  var esc = function(v) { return String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); };
   var html = '<div style="padding:0 20px">';
   asignacionesRecibos.forEach(function(a, i) {
+    var rid = a.id || i;
     html += '<div style="display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);flex-wrap:wrap">'
-      + '<input class="settings-input" style="flex:2;min-width:160px;font-size:12px" data-asig-id="' + (a.id || i) + '" data-field="descripcion" value="' + (a.descripcion || '').replace(/"/g, '&quot;') + '" placeholder="Descripción en extracto">'
-      + '<input class="settings-input" style="flex:1;min-width:140px;font-size:12px" data-asig-id="' + (a.id || i) + '" data-field="nombreResponsable" value="' + (a.nombreResponsable || '').replace(/"/g, '&quot;') + '" placeholder="Nombre">'
-      + '<input class="settings-input" style="flex:2;min-width:180px;font-size:12px" data-asig-id="' + (a.id || i) + '" data-field="emailResponsable" value="' + (a.emailResponsable || '').replace(/"/g, '&quot;') + '" placeholder="email@pixel-g.com">'
+      + '<div style="flex:2;min-width:200px;display:flex;gap:4px">'
+      + '<input class="settings-input" style="flex:1;font-size:12px" data-asig-id="' + rid + '" data-field="descripcion" value="' + esc(a.descripcion) + '" placeholder="Descripción en extracto">'
+      + '<button class="btn btn-ghost btn-sm" title="Elegir del último extracto" onclick="abrirSelectorTx(' + i + ')">\u25BE Extracto</button>'
+      + '</div>'
+      + '<input class="settings-input" style="width:110px;font-size:12px" data-asig-id="' + rid + '" data-field="fecha" value="' + esc(a.fecha) + '" placeholder="Fecha compra" title="Opcional: distingue ítems con el mismo nombre">'
+      + '<input class="settings-input" style="flex:1;min-width:140px;font-size:12px" data-asig-id="' + rid + '" data-field="nombreResponsable" value="' + esc(a.nombreResponsable) + '" placeholder="Nombre">'
+      + '<input class="settings-input" style="flex:2;min-width:180px;font-size:12px" data-asig-id="' + rid + '" data-field="emailResponsable" value="' + esc(a.emailResponsable) + '" placeholder="email@pixel-g.com">'
       + '<button class="btn btn-ghost btn-sm" style="color:var(--red);flex-shrink:0" onclick="eliminarAsignacion(\'' + (a.id || '') + '\', ' + i + ')">\u{1F5D1}</button>'
       + '</div>';
   });
@@ -6345,8 +6380,76 @@ async function renderAsignacionesConfig() {
   _renderAsignacionesTable();
 }
 
+// ----- Selector de transacciones del último extracto -----
+function _txUltimoExtracto() {
+  var keys = Object.keys(allData).filter(function(k) {
+    return allData[k] && (allData[k].transacciones || []).length;
+  }).sort();
+  if (!keys.length) return { key: '', txs: [] };
+  var act = activePeriodKey();
+  var key = (allData[act] && (allData[act].transacciones || []).length) ? act : keys[keys.length - 1];
+  var txs = allData[key].transacciones.filter(function(t) { return t.naturaleza === 'empresarial' && !t.isAbono; });
+  return { key: key, txs: txs };
+}
+
+function _syncAsignacionesDesdeDOM() {
+  document.querySelectorAll('[data-asig-id]').forEach(function(inp) {
+    var id = inp.getAttribute('data-asig-id');
+    var field = inp.getAttribute('data-field');
+    asignacionesRecibos.forEach(function(a, i) {
+      if (String(a.id || i) === id) a[field] = inp.value.trim();
+    });
+  });
+}
+
+function abrirSelectorTx(idx) {
+  _syncAsignacionesDesdeDOM();
+  var info = _txUltimoExtracto();
+  var old = document.getElementById('tx-selector-overlay');
+  if (old) old.remove();
+  var ov = document.createElement('div');
+  ov.id = 'tx-selector-overlay';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.onclick = function(e) { if (e.target === ov) ov.remove(); };
+  var box = document.createElement('div');
+  box.style.cssText = 'background:var(--surface,#12151f);border:1px solid var(--border);border-radius:12px;width:min(720px,100%);max-height:80vh;display:flex;flex-direction:column';
+  box.innerHTML = '<div style="padding:14px 18px;border-bottom:1px solid var(--border);font-weight:600">Transacciones del extracto ' + (info.key || '') + '</div>'
+    + '<div style="padding:10px 18px"><input id="tx-selector-q" class="settings-input" style="width:100%" placeholder="Buscar..."></div>'
+    + '<div id="tx-selector-list" style="overflow:auto;padding:0 18px 14px;font-size:12px"></div>';
+  ov.appendChild(box);
+  document.body.appendChild(ov);
+
+  var pintar = function() {
+    var q = document.getElementById('tx-selector-q').value.toLowerCase();
+    var list = document.getElementById('tx-selector-list');
+    var items = info.txs.filter(function(t) { return !q || (t.descripcion + ' ' + t.fecha).toLowerCase().indexOf(q) !== -1; });
+    if (!items.length) { list.innerHTML = '<div style="padding:12px;color:var(--text3)">Sin transacciones empresariales en el extracto.</div>'; return; }
+    list.innerHTML = '';
+    items.forEach(function(t) {
+      var row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:10px;padding:8px 6px;border-bottom:1px solid var(--border);cursor:pointer;font-family:var(--font-mono)';
+      var valor = t.moneda === 'USD' ? 'US$' + (t.valorOriginal || 0) : fmtCOP(t.valorOriginal || t.cargoMes);
+      row.innerHTML = '<span style="width:90px;color:var(--text3)">' + (t.fecha || '') + '</span>'
+        + '<span style="flex:1"></span><span>' + valor + '</span>';
+      row.children[1].textContent = t.descripcion;
+      row.onmouseover = function() { row.style.background = 'rgba(255,255,255,.05)'; };
+      row.onmouseout = function() { row.style.background = ''; };
+      row.onclick = function() {
+        asignacionesRecibos[idx].descripcion = t.descripcion;
+        asignacionesRecibos[idx].fecha = t.fecha || '';
+        ov.remove();
+        _renderAsignacionesTable();
+      };
+      list.appendChild(row);
+    });
+  };
+  document.getElementById('tx-selector-q').oninput = pintar;
+  pintar();
+}
+
 function agregarAsignacionRecibo() {
-  asignacionesRecibos.push({ id: '', descripcion: '', nombreResponsable: '', emailResponsable: '' });
+  _syncAsignacionesDesdeDOM();
+  asignacionesRecibos.push({ id: '', descripcion: '', fecha: '', nombreResponsable: '', emailResponsable: '' });
   _renderAsignacionesTable();
 }
 
@@ -6354,7 +6457,7 @@ async function eliminarAsignacion(firestoreId, idx) {
   if (!confirm('¿Eliminar esta asignación?')) return;
   if (firestoreId) {
     try {
-      await db.collection('org').doc('pixel-tc-monitor')
+      await db.collection('org').doc(ORG_ID)
         .collection('asignaciones-recibos').doc(firestoreId).delete();
     } catch(e) { showToast('Error: ' + e.message, 'err'); return; }
   }
@@ -6381,12 +6484,13 @@ async function guardarAsignaciones() {
     var id = a.id || String(i);
     if (byId[id]) {
       a.descripcion = byId[id].descripcion || a.descripcion;
+      a.fecha = byId[id].fecha !== undefined ? byId[id].fecha : (a.fecha || '');
       a.nombreResponsable = byId[id].nombreResponsable || a.nombreResponsable;
       a.emailResponsable = byId[id].emailResponsable || a.emailResponsable;
     }
   });
 
-  var ORG_REF = db.collection('org').doc('pixel-tc-monitor');
+  var ORG_REF = db.collection('org').doc(ORG_ID);
   var errores = 0;
   for (var i = 0; i < asignacionesRecibos.length; i++) {
     var a = asignacionesRecibos[i];
@@ -6394,6 +6498,7 @@ async function guardarAsignaciones() {
     try {
       var datos = {
         descripcion: a.descripcion,
+        fecha: a.fecha || '',
         nombreResponsable: a.nombreResponsable || '',
         emailResponsable: a.emailResponsable,
         actualizadoEn: firebase.firestore.FieldValue.serverTimestamp()
