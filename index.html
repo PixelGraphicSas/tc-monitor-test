@@ -6116,7 +6116,15 @@ async function triggerRecibosWorkflow(extractos) {
         recordadoEn: ''
       };
 
-      await ORG_REF.collection('recibos-tracking').doc(trackKey).set(trackDoc);
+      var refNuevo = ORG_REF.collection('recibos-tracking').doc(trackKey);
+      var yaExiste = await refNuevo.get();
+      if (yaExiste.exists) {
+        console.warn('[recibos] el registro ya existía; no se sobrescribe', trackKey, yaExiste.data().estado);
+        recibosTracking[trackKey] = Object.assign({ id: trackKey }, yaExiste.data());
+        continue;
+      }
+      console.log('[recibos] creando registro nuevo', trackKey, tx.descripcion, tx.fecha);
+      await refNuevo.set(trackDoc);
       recibosTracking[trackKey] = Object.assign({ id: trackKey }, trackDoc);
       cambios++;
       if (asignacion) nuevos.push(trackDoc);
@@ -6264,6 +6272,7 @@ async function procesarSubidasPortal() {
     for (var k = 0; k < snap.docs.length; k++) {
       var doc = snap.docs[k], d = doc.data(), sub = d.subidos || {};
       var ids = Object.keys(sub);
+      console.log('[portal]', d.email, 'subidos:', ids, 'items:', (d.items || []).map(function(i) { return i.id; }));
       if (!ids.length) continue;
       var validos = (d.items || []).map(function(i) { return i.id; });
       var procesados = [];
@@ -6275,6 +6284,7 @@ async function procesarSubidasPortal() {
         var upd = { estado: 'recibido', urlDrive: u.url, archivo: u.nombre || '', recibidoEn: u.fecha || new Date().toISOString(), recibidoVia: 'portal' };
         await ORG_REF.collection('recibos-tracking').doc(id).set(upd, { merge: true });
         if (recibosTracking[id]) Object.assign(recibosTracking[id], upd);
+        console.log('[portal] marcado como recibido:', id, u.url);
         procesados.push(id);
         cambios++;
       }
@@ -6441,9 +6451,11 @@ async function renderRecibosPage(_sinSync) {
   if (!_sinSync) {
     // Crea el seguimiento faltante (p. ej. clasificadas como empresariales después de subir el extracto)
     // y asigna responsables a pendientes; si cambió algo, vuelve a pintar.
-    Promise.all([triggerRecibosWorkflow(), procesarSubidasPortal()]).then(function(r) {
-      if ((r[0] || r[1]) && document.getElementById('page-recibos').classList.contains('active')) renderRecibosPage(true);
-    });
+    (async function() {
+      var cambiosPortal = await procesarSubidasPortal();
+      var cambiosSync = await triggerRecibosWorkflow();
+      if ((cambiosPortal || cambiosSync) && document.getElementById('page-recibos').classList.contains('active')) renderRecibosPage(true);
+    })();
   }
   updateBadgeRecibos();
 
