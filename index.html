@@ -6226,7 +6226,27 @@ async function sincronizarPortal(email, nombre) {
     scriptUrl: (config.params.recibosScriptUrl || '').trim(), actualizadoEn: firebase.firestore.FieldValue.serverTimestamp() };
   if (esNuevo) datos.subidos = {};
   await ref.set(datos, { merge: true });
+  await registrarPortalEnScript(ref.id, email, nombre);
   return _urlPortalBase() + '?t=' + ref.id;
+}
+
+// Registra el enlace en el script (para recordatorios programados) junto con los lectores de Drive (usuarios activos del sistema)
+var _lectoresCache = null;
+async function registrarPortalEnScript(portalToken, email, nombre) {
+  var url = (config.params.recibosScriptUrl || '').trim(), tk = (config.params.recibosScriptToken || '').trim();
+  if (!url || !tk) return;
+  try {
+    if (!_lectoresCache) {
+      var us = await db.collection('org').doc(AUTH_ORG_ID).collection('usuarios').get();
+      _lectoresCache = [];
+      us.forEach(function(d) { var u = d.data(); if (u.activo !== false && u.email) _lectoresCache.push(String(u.email).toLowerCase()); });
+    }
+    var resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token: tk, action: 'registrar', org: ORG_ID, portalToken: portalToken, email: email, nombre: nombre || '',
+        base: _urlPortalBase(), testTo: IS_TEST ? (config.params.recibosEmailPruebas || '').trim() : '', lectores: _lectoresCache }) });
+    var data = await resp.json();
+    if (!data.ok) console.warn('[portal] registro en script falló:', data.error);
+  } catch (e) { console.warn('[portal] registro en script falló:', e); }
 }
 
 // ----- Limpieza de registros huérfanos del período activo -----
