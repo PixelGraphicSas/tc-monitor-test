@@ -39,6 +39,7 @@ function doPost(e) {
       });
       return salida({ ok: true });
     }
+    if (d.action === 'buzon') return salida(enviarBuzon(d));
     if (d.action === 'registrar') return salida(registrarPortal(d));
     if (d.action === 'agenda') return salida(guardarAgenda(d));
     if (d.action === 'recordar') {
@@ -53,6 +54,25 @@ function doPost(e) {
 
 function destinoValido(to) {
   return to.indexOf('@') > 0 && to.slice(-DOMINIO_PERMITIDO.length) === DOMINIO_PERMITIDO;
+}
+
+/* ---------- Buzón de sugerencias, felicitaciones y dudas (llega a lab@pixel-g.com) ---------- */
+const BUZON_DESTINO = 'lab@pixel-g.com';
+function enviarBuzon(d) {
+  const msg = String(d.mensaje || '').trim().slice(0, 4000);
+  if (msg.length < 5) return { ok: false, error: 'mensaje vacio' };
+  const tipo = String(d.tipo || 'Sugerencia').slice(0, 30);
+  const nombre = String(d.nombre || '').slice(0, 80), email = String(d.email || '').slice(0, 120);
+  const esTest = String(d.org) !== 'pixel-tc-monitor';
+  const asunto = (esTest ? '[TEST] ' : '') + 'TC Monitor · ' + tipo + ' de ' + (nombre || email || 'un usuario');
+  const text = tipo + ' enviada desde TC Monitor v' + String(d.version || '') + '\n\nDe: ' + nombre + ' <' + email + '>\n\n' + msg;
+  const html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222"><p><b>' + esc(tipo) + '</b> enviada desde TC Monitor v' + esc(String(d.version || '')) + '</p>'
+    + '<p>De: ' + esc(nombre) + ' &lt;' + esc(email) + '&gt;</p><div style="border-left:3px solid #3b82f6;padding:6px 14px;background:#f8fafc;white-space:pre-wrap">' + esc(msg) + '</div>'
+    + '<p style="color:#888;font-size:12px">Puedes responder directamente a este correo.</p></div>';
+  const opts = { htmlBody: html, name: 'Buzón TC Monitor' };
+  if (email.indexOf('@') > 0) opts.replyTo = email;
+  GmailApp.sendEmail(BUZON_DESTINO, asunto, text, opts);
+  return { ok: true };
 }
 
 /* ---------- Registro de enlaces de portal y lectores de Drive (los envía la app) ---------- */

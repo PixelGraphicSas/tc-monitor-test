@@ -750,7 +750,43 @@
   .su-name { font-size: 12.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .su-email { font-family: var(--font-mono); font-size: 10px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+  /* AYUDA */
+  .ay-version { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+  .ay-v { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--accent); background: rgba(79,142,247,.12);
+    border: 1px solid rgba(79,142,247,.35); padding: 3px 10px; border-radius: 999px; }
+  .ay-d { font-family: var(--font-mono); font-size: 10px; color: var(--text3); }
+  #page-ayuda[data-tab="act"] .ay-pane:not([data-tab="act"]),
+  #page-ayuda[data-tab="man"] .ay-pane:not([data-tab="man"]),
+  #page-ayuda[data-tab="buz"] .ay-pane:not([data-tab="buz"]) { display: none; }
+  .ay-rel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px 22px; margin-bottom: 16px; }
+  .ay-rel-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+  .ay-actual { font-size: 10px; font-family: var(--font-mono); text-transform: uppercase; letter-spacing: .06em; color: #34d399;
+    background: rgba(52,211,153,.12); padding: 3px 8px; border-radius: 999px; }
+  .ay-rel-fecha { margin-left: auto; font-family: var(--font-mono); font-size: 11px; color: var(--text3); }
+  .ay-rel-titulo { font-family: var(--font-display); font-weight: 600; font-size: 15px; margin-bottom: 12px; }
+  .ay-rel-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+  .ay-rel-items li { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.45; }
+  .ay-tag { flex: none; min-width: 72px; text-align: center; font-size: 10px; font-family: var(--font-mono); text-transform: uppercase;
+    letter-spacing: .04em; padding: 3px 8px; border-radius: 6px; margin-top: 1px; }
+  .ay-t-nuevo { color: #4f8ef7; background: rgba(79,142,247,.14); }
+  .ay-t-mejora { color: #a78bfa; background: rgba(167,139,250,.14); }
+  .ay-t-arreglo { color: #fbbf24; background: rgba(251,191,36,.14); }
+  .ay-sec { margin-bottom: 22px; }
+  .ay-sec-t { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-weight: 600; font-size: 14px; margin-bottom: 8px; }
+  .ay-det { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; overflow: hidden; }
+  .ay-det summary { cursor: pointer; padding: 13px 16px; font-size: 13px; font-weight: 500; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+  .ay-det summary::-webkit-details-marker { display: none; }
+  .ay-det summary::after { content: '+'; color: var(--text3); font-size: 16px; line-height: 1; }
+  .ay-det[open] summary::after { content: '–'; }
+  .ay-det[open] summary { border-bottom: 1px solid var(--border); }
+  .ay-det-b { padding: 14px 18px 16px; font-size: 13px; line-height: 1.6; color: var(--text2, var(--text)); }
+  .ay-det-b p { margin: 0 0 10px; } .ay-det-b ul, .ay-det-b ol { margin: 0 0 10px; padding-left: 20px; } .ay-det-b li { margin-bottom: 5px; }
+  .ay-chip { border: 1px solid var(--border); background: var(--surface2); color: var(--text3); padding: 8px 14px; border-radius: 999px;
+    font-size: 12.5px; cursor: pointer; font-family: var(--font-body); }
+  .ay-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
   /* CONFIG: pestañas */
+
   .cfg-tabs {
     display: flex; gap: 4px; margin-bottom: 22px; padding: 4px;
     background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
@@ -1072,6 +1108,10 @@
       </div>
       <div class="nav-item" onclick="navigate('configuracion')">
         <span class="nav-icon">⚙</span> Configuración
+      </div>
+      <div class="nav-item" onclick="navigate('ayuda')">
+        <span class="nav-icon">&#10067;</span> Ayuda
+        <span class="badge" id="nav-version" style="background:var(--surface3);color:var(--text3);font-size:9px"></span>
       </div>
     </nav>
 
@@ -1925,6 +1965,55 @@
 
 
     <!-- RECIBOS / SOPORTES -->
+    <!-- AYUDA -->
+    <section class="page" id="page-ayuda" data-tab="act">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Ayuda</div>
+          <div class="page-subtitle">Novedades del sistema, manuales de uso y buz&#243;n de comentarios</div>
+        </div>
+        <div class="ay-version" title="Versi&#243;n actual del sistema">
+          <span class="ay-v" id="ay-version">v0</span>
+          <span class="ay-d" id="ay-fecha"></span>
+        </div>
+      </div>
+
+      <div class="cfg-tabs" id="ay-tabs" role="tablist">
+        <button class="cfg-tab" role="tab" data-t="act" onclick="ayudaTab('act')"><span class="cfg-ico">&#10024;</span>Actualizaciones</button>
+        <button class="cfg-tab" role="tab" data-t="man" onclick="ayudaTab('man')"><span class="cfg-ico">&#128214;</span>Manuales de usuario</button>
+        <button class="cfg-tab" role="tab" data-t="buz" onclick="ayudaTab('buz')"><span class="cfg-ico">&#128172;</span>Buz&#243;n</button>
+      </div>
+
+      <div class="ay-pane" data-tab="act"><div id="ay-changelog"></div></div>
+
+      <div class="ay-pane" data-tab="man">
+        <input type="search" id="ay-buscar" class="settings-input" style="width:100%;margin-bottom:16px;box-sizing:border-box"
+          placeholder="Buscar en los manuales: recibos, extractos, usuarios, respaldo..." oninput="renderManuales()">
+        <div id="ay-manuales"></div>
+      </div>
+
+      <div class="ay-pane" data-tab="buz">
+        <div class="settings-section" style="max-width:720px">
+          <div class="settings-section-title">&#128172; Buz&#243;n de sugerencias, felicitaciones y dudas</div>
+          <div style="padding:18px 20px">
+            <p style="margin:0 0 16px;font-size:13px;color:var(--text3)">Tu mensaje llega directamente al equipo de administraci&#243;n del sistema (lab@pixel-g.com). Cu&#233;ntanos qu&#233; mejorar, qu&#233; te gust&#243; o qu&#233; no entiendes.</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px" id="ay-tipos">
+              <button class="ay-chip active" data-tipo="Sugerencia" onclick="ayTipo(this)">&#128161; Sugerencia</button>
+              <button class="ay-chip" data-tipo="Felicitaci&#243;n" onclick="ayTipo(this)">&#127881; Felicitaci&#243;n</button>
+              <button class="ay-chip" data-tipo="Duda" onclick="ayTipo(this)">&#10067; Duda</button>
+              <button class="ay-chip" data-tipo="Problema" onclick="ayTipo(this)">&#128030; Problema</button>
+            </div>
+            <textarea id="ay-mensaje" class="settings-input" rows="6" maxlength="4000" style="width:100%;box-sizing:border-box;resize:vertical;font-family:var(--font-body)"
+              placeholder="Escribe aqu&#237; tu mensaje..."></textarea>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;flex-wrap:wrap">
+              <span style="font-size:11px;color:var(--text3);font-family:var(--font-mono)" id="ay-remitente"></span>
+              <button class="btn btn-primary btn-sm" id="ay-enviar" onclick="enviarBuzon()">Enviar mensaje</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="page" id="page-recibos">
       <div class="page-header">
         <div>
@@ -2664,7 +2753,176 @@ function cfgTab(t, noSave) {
   if (!noSave) { try { localStorage.setItem((IS_TEST ? 'test_' : '') + 'cfgTab', t); } catch (e) {} }
 }
 
+// ============================================================
+// AYUDA: versión, actualizaciones, manuales y buzón
+// ============================================================
+// Para cada actualización nueva: agrega una entrada AL INICIO de CHANGELOG. La versión y la fecha
+// que se ven en toda la app salen siempre de la primera entrada.
+var CHANGELOG = [
+  { v: '2.0.0', fecha: '2026-12-03', titulo: 'Gran actualización: Recibos y Soportes, avisos automáticos y nueva interfaz', items: [
+    ['nuevo', 'Recibos y Soportes: asigna cada gasto de tarjeta a un responsable y haz seguimiento hasta que suba su comprobante.'],
+    ['nuevo', 'Avisos por correo al asignar un recibo y recordatorios automáticos configurables (horas, días y festivos) hasta que se suba el recibo.'],
+    ['nuevo', 'Portal de subida con enlace único por colaborador: suben el PDF o imagen sin iniciar sesión y el recibo pasa solo a «Recibido».'],
+    ['nuevo', 'Los comprobantes se guardan en Google Drive, organizados por período y persona, con acceso de lectura para los usuarios del sistema.'],
+    ['nuevo', 'Inicio de sesión con Google y tarjeta del usuario conectado (con foto) en el menú lateral.'],
+    ['nuevo', 'Módulo de Ayuda: actualizaciones, manuales de usuario y buzón de mensajes.'],
+    ['mejora', 'Configuración organizada en pestañas: General, Clasificación, Recibos, Notificaciones y Equipo y accesos.'],
+    ['mejora', 'Asignaciones más rápidas: elige la transacción de una lista, con opciones por compra, por nombre o por tarjeta/titular.'],
+    ['mejora', 'La lista de Recibos se actualiza en tiempo real cuando alguien sube o cambia un recibo, sin recargar la página.'],
+    ['mejora', 'Seguridad reforzada: solo entran usuarios registrados y los datos quedan protegidos por reglas de acceso.'],
+    ['arreglo', 'Corregidos los avisos duplicados y el contador de pendientes del menú, que ahora aparece desde que se abre la app.']
+  ] }
+];
+var APP_VERSION = CHANGELOG[0].v, APP_FECHA = CHANGELOG[0].fecha;
+
+function _fechaLarga(iso) {
+  var p = String(iso).split('-'); var meses = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  return parseInt(p[2], 10) + ' ' + meses[parseInt(p[1], 10) - 1] + ' ' + p[0];
+}
+function pintarVersion() {
+  var a = document.getElementById('ay-version'), b = document.getElementById('ay-fecha'), c = document.getElementById('nav-version');
+  if (a) a.textContent = 'v' + APP_VERSION;
+  if (b) b.textContent = 'Actualizado el ' + _fechaLarga(APP_FECHA);
+  if (c) c.textContent = 'v' + APP_VERSION;
+}
+
+var MANUALES = [
+  { ico: '🚀', t: 'Primeros pasos', c: [
+    ['Cómo ingresar', '<p>Entra con el botón <b>Continuar con Google</b> usando tu correo de la empresa, o con tu correo y contraseña. Solo pueden entrar los usuarios registrados y activos; si ves «Tu cuenta no tiene acceso autorizado», pide a un administrador que te registre.</p>'],
+    ['Cambiar el período', '<p>En la parte inferior del menú lateral, <b>Período activo</b> tiene flechas ‹ › para moverte entre meses. Todas las pantallas muestran el mes seleccionado.</p>'],
+    ['Modo claro / oscuro', '<p>Usa el interruptor <b>Modo claro</b> en el menú lateral. La app recuerda tu elección.</p>'],
+    ['Cerrar sesión', '<p>Pulsa <b>Cerrar sesión</b>, debajo de tu foto y nombre en el menú lateral.</p>']
+  ] },
+  { ico: '📤', t: 'Cargar extractos', c: [
+    ['Lectura inteligente (PDF)', '<ol><li>Ve a <b>Cargar Extractos</b>.</li><li>Elige <b>Lectura Inteligente (PDF)</b>.</li><li>Arrastra o selecciona el PDF del extracto.</li><li>Revisa el resumen: titular, tarjeta, período y totales en COP y USD.</li></ol><p>Las transacciones quedan en el período del extracto, listas para clasificar.</p>'],
+    ['Plantilla Excel', '<p>Descarga la plantilla CSV con <b>Descargar plantilla CSV</b>, llénala y súbela. Sirve cuando el PDF no se puede leer.</p>'],
+    ['Ingreso manual', '<p>Elige <b>Ingreso Manual</b> para agregar una transacción a mano (fecha, descripción, valor y categoría).</p>'],
+    ['Cargué un extracto equivocado', '<p>En <b>Transacciones</b> puedes usar <b>Borrar todo</b> para limpiar el período y volver a cargar. Descarga un respaldo antes (Configuración → General → Datos almacenados).</p>']
+  ] },
+  { ico: '🧾', t: 'Transacciones', c: [
+    ['Clasificar cada gasto', '<p>En <b>Transacciones</b> cada gasto se marca como <b>Empresarial</b>, <b>Beneficio Socio</b> o <b>Costo Financiero</b>. Las reglas automáticas (Configuración → Clasificación) clasifican las repetidas; las demás quedan <b>Pendientes</b> para que las revises.</p>'],
+    ['Filtrar y buscar', '<p>Usa los filtros de tarjeta, categoría, clasificación y moneda. El filtro <b>Pendientes</b> muestra solo lo que falta clasificar.</p>'],
+    ['Exportar a Excel', '<p>El botón <b>Exportar Excel</b> descarga lo que estás viendo, con los filtros aplicados.</p>'],
+    ['Importante para Recibos', '<p>Solo los gastos clasificados como <b>Empresarial</b> generan seguimiento de recibo.</p>']
+  ] },
+  { ico: '📊', t: 'Dashboard, Beneficio Socios y Cuotas', c: [
+    ['Dashboard', '<p>Resume el gasto del período por miembro, categoría y tarjeta. Cambia entre mes, <b>Trimestre</b> y <b>Semestre</b>, y descarga el resumen con <b>Excel</b>.</p>'],
+    ['Beneficio Socios', '<p>Controla el beneficio de $1.500.000 al mes por socio: muestra el acumulado del año, el tope anual y el estado de cada socio.</p>'],
+    ['Cuotas Diferidas', '<p>Lista las compras a cuotas con su cuota actual, el cargo del mes y el saldo por diferir, y calcula el compromiso mensual recurrente.</p>']
+  ] },
+  { ico: '📷', t: 'Recibos y Soportes', c: [
+    ['Cómo funciona de principio a fin', '<ol><li>Clasificas un gasto como <b>Empresarial</b>.</li><li>Lo <b>asignas</b> a la persona que lo hizo.</li><li>Esa persona recibe un <b>correo</b> con su enlace personal.</li><li>Sube el comprobante en el <b>portal</b> (sin iniciar sesión).</li><li>El recibo pasa a <b>Recibido</b> en verde y el archivo queda en Drive.</li></ol>'],
+    ['Asignar un recibo', '<p>En <b>Recibos</b>, pulsa <b>+ Agregar asignación</b> (o <b>+ Asignar</b> en la fila de un gasto sin responsable). Elige la transacción de la lista y escribe el nombre y correo del responsable.</p><p><b>Aplicar a:</b></p><ul><li><b>Solo esta compra</b>: únicamente esa fecha.</li><li><b>Todas con ese nombre</b>: cualquier compra de ese comercio.</li><li><b>Por tarjeta o titular</b>: solo las de esa tarjeta, útil si dos personas compran en el mismo comercio.</li></ul><p>Deja marcada <b>Enviar aviso por correo</b> para avisar de inmediato.</p>'],
+    ['Cambiar o quitar un responsable', '<p>Pulsa el lápiz ✎ junto al nombre en la fila, o edita la lista en Configuración → Recibos.</p>'],
+    ['Qué ve el colaborador', '<p>Recibe un correo con la lista de recibos que debe y un botón <b>Subir mis recibos</b>. En el portal sube un archivo (PDF, PNG, JPG o WEBP, máximo 10 MB) por cada gasto. No necesita contraseña: su enlace es personal, no lo debe compartir.</p>'],
+    ['Recordatorios automáticos', '<p>En Configuración → Notificaciones defines uno o varios recordatorios: hora, días de la semana y festivos en que no se envía nada. Cada recordatorio solo le llega a quien tenga recibos pendientes y se detiene solo cuando sube todo. Recuerda pulsar <b>Guardar cambios</b>.</p>'],
+    ['Botones de la página Recibos', '<ul><li><b>Avisar asignados</b>: envía el aviso a quienes aún no lo han recibido.</li><li><b>Reenviar recordatorios</b>: manda un recordatorio ahora a todos los que deben algo.</li><li><b>Limpiar huérfanos</b>: borra registros pendientes cuya transacción ya no existe.</li><li><b>Marcar recibido</b>: úsalo si el comprobante llegó por otra vía.</li><li><b>🔗</b>: copia el enlace personal de ese responsable.</li></ul>'],
+    ['Ver el comprobante', '<p>Cuando está en <b>Recibido</b>, pulsa <b>Ver</b> para abrirlo en Google Drive. Los usuarios del sistema tienen acceso de lectura.</p>'],
+    ['Se actualiza solo', '<p>La lista se refresca en tiempo real: si alguien sube un recibo, lo verás pasar a Recibido sin recargar. Lo indica el punto verde <b>En vivo</b>.</p>']
+  ] },
+  { ico: '⚙️', t: 'Configuración', c: [
+    ['Cómo está organizada', '<ul><li><b>General</b>: logo, parámetros y datos almacenados (respaldo y restauración).</li><li><b>Clasificación</b>: categorías y reglas automáticas.</li><li><b>Recibos</b>: asignaciones por colaborador.</li><li><b>Notificaciones</b>: recordatorios, festivos y conexión con el correo.</li><li><b>Equipo y accesos</b>: usuarios del sistema y miembros.</li></ul><p>El botón <b>Guardar cambios</b> de arriba guarda lo de todas las pestañas.</p>'],
+    ['Agregar un usuario', '<p>En <b>Equipo y accesos → Usuarios del sistema</b> pulsa <b>+ Nuevo usuario</b>, escribe nombre, correo de Google y rol. Esa persona podrá entrar con Google desde ese momento. Para quitar el acceso usa <b>Desactivar</b>.</p>'],
+    ['Reglas de clasificación', '<p>Define palabras clave del nombre de una transacción y la categoría que se le asigna sola al cargar extractos.</p>']
+  ] },
+  { ico: '💾', t: 'Respaldos y seguridad', c: [
+    ['Hacer un respaldo', '<p>Ve a Configuración → General → <b>Datos almacenados</b> y descarga el respaldo. La app te lo recuerda el primer día de cada mes. Guárdalo en un lugar seguro.</p>'],
+    ['Restaurar un respaldo', '<p>En el mismo lugar, usa la opción de restaurar y elige el archivo .json descargado.</p>'],
+    ['PIN de administrador', '<p>Si defines un PIN en Parámetros, la app lo pedirá al abrir. Déjalo vacío para no usarlo.</p>']
+  ] },
+  { ico: '❓', t: 'Preguntas frecuentes', c: [
+    ['No me llegó el correo del recibo', '<p>Revisa la carpeta de spam. Si el responsable cambió de correo, edita la asignación con el correo correcto y pulsa <b>Avisar asignados</b>.</p>'],
+    ['El recibo sigue en Pendiente después de subirlo', '<p>Con la app abierta se actualiza en segundos. Si no cambia, recarga la página; si persiste, usa <b>Marcar recibido</b> y avísanos por el buzón.</p>'],
+    ['Un gasto no aparece en Recibos', '<p>Debe estar clasificado como <b>Empresarial</b> en Transacciones y pertenecer al período seleccionado.</p>'],
+    ['No puedo abrir el comprobante en Drive', '<p>Entra a Drive con el mismo correo con el que usas el sistema. Si aún no abre, escríbenos por el buzón.</p>'],
+    ['¿Qué versión estoy usando?', '<p>La versión y la fecha de la última actualización aparecen arriba en esta sección de Ayuda y junto a «Ayuda» en el menú.</p>']
+  ] }
+];
+
+function ayudaTab(t) {
+  var pg = document.getElementById('page-ayuda'); if (!pg) return;
+  pg.setAttribute('data-tab', t);
+  document.querySelectorAll('#ay-tabs .cfg-tab').forEach(function(b) {
+    var on = b.getAttribute('data-t') === t; b.classList.toggle('active', on);
+  });
+}
+
+function renderChangelog() {
+  var tipos = { nuevo: ['Nuevo', 'ay-t-nuevo'], mejora: ['Mejora', 'ay-t-mejora'], arreglo: ['Corrección', 'ay-t-arreglo'] };
+  document.getElementById('ay-changelog').innerHTML = CHANGELOG.map(function(e, idx) {
+    return '<div class="ay-rel">'
+      + '<div class="ay-rel-head"><span class="ay-v">v' + _esc(e.v) + '</span>' + (idx === 0 ? '<span class="ay-actual">Versión actual</span>' : '')
+      + '<span class="ay-rel-fecha">' + _fechaLarga(e.fecha) + '</span></div>'
+      + '<div class="ay-rel-titulo">' + _esc(e.titulo) + '</div>'
+      + '<ul class="ay-rel-items">' + e.items.map(function(it) {
+          var t = tipos[it[0]] || tipos.mejora;
+          return '<li><span class="ay-tag ' + t[1] + '">' + t[0] + '</span><span>' + _esc(it[1]) + '</span></li>';
+        }).join('') + '</ul></div>';
+  }).join('');
+}
+
+function renderManuales() {
+  var q = ((document.getElementById('ay-buscar') || {}).value || '').toLowerCase().trim();
+  var html = '', total = 0;
+  MANUALES.forEach(function(sec) {
+    var arts = sec.c.filter(function(a) {
+      return !q || (sec.t + ' ' + a[0] + ' ' + a[1].replace(/<[^>]+>/g, ' ')).toLowerCase().indexOf(q) >= 0;
+    });
+    if (!arts.length) return;
+    total += arts.length;
+    html += '<div class="ay-sec"><div class="ay-sec-t"><span>' + sec.ico + '</span>' + _esc(sec.t) + '</div>'
+      + arts.map(function(a) {
+          return '<details class="ay-det"' + (q ? ' open' : '') + '><summary>' + _esc(a[0]) + '</summary><div class="ay-det-b">' + a[1] + '</div></details>';
+        }).join('') + '</div>';
+  });
+  document.getElementById('ay-manuales').innerHTML = html
+    || '<div style="padding:24px;text-align:center;color:var(--text3);font-size:13px">No encontramos nada para «' + _esc(q) + '». Prueba con otra palabra o escríbenos en el Buzón.</div>';
+}
+
+function ayTipo(btn) {
+  document.querySelectorAll('#ay-tipos .ay-chip').forEach(function(b) { b.classList.remove('active'); });
+  btn.classList.add('active');
+}
+
+async function enviarBuzon() {
+  var msg = (document.getElementById('ay-mensaje').value || '').trim();
+  if (msg.length < 5) { showToast('Escribe tu mensaje antes de enviar.', 'err'); return; }
+  var act = document.querySelector('#ay-tipos .ay-chip.active');
+  var tipo = act ? act.getAttribute('data-tipo') : 'Sugerencia';
+  var d = window._userDocData || {};
+  var email = (currentUser && currentUser.email) || d.email || '';
+  var nombre = d.nombre || (currentUser && currentUser.displayName) || email;
+  var btn = document.getElementById('ay-enviar'); btn.disabled = true; btn.textContent = 'Enviando…';
+  var guardado = false, enviado = false;
+  try {
+    await db.collection('org').doc(ORG_ID).collection('buzon').add({
+      tipo: tipo, mensaje: msg, nombre: nombre, email: email, version: APP_VERSION, fecha: new Date().toISOString() });
+    guardado = true;
+  } catch (e) { console.warn('Buzón: no se pudo guardar', e); }
+  var url = (config.params.recibosScriptUrl || '').trim(), tk = (config.params.recibosScriptToken || '').trim();
+  if (url && tk) {
+    try {
+      var resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ token: tk, action: 'buzon', org: ORG_ID, tipo: tipo, mensaje: msg, nombre: nombre, email: email, version: APP_VERSION }) });
+      var data = await resp.json(); enviado = !!data.ok;
+      if (!enviado) console.warn('Buzón: el script respondió', data.error);
+    } catch (e) { console.warn('Buzón: no se pudo enviar el correo', e); }
+  }
+  btn.disabled = false; btn.textContent = 'Enviar mensaje';
+  if (enviado) { showToast('✓ ¡Gracias! Tu mensaje fue enviado.', 'ok'); document.getElementById('ay-mensaje').value = ''; }
+  else if (guardado) { showToast('Tu mensaje quedó guardado; el correo no pudo enviarse en este momento.', 'info'); document.getElementById('ay-mensaje').value = ''; }
+  else showToast('No se pudo enviar el mensaje. Inténtalo de nuevo.', 'err');
+}
+
+function renderAyuda() {
+  pintarVersion(); renderChangelog(); renderManuales();
+  var r = document.getElementById('ay-remitente');
+  if (r && currentUser) r.textContent = 'Enviarás como: ' + ((window._userDocData && window._userDocData.nombre) || currentUser.displayName || '') + ' · ' + (currentUser.email || '');
+}
+document.addEventListener('DOMContentLoaded', pintarVersion);
+
 function navigate(page) {
+
   // Block guest access to editing pages
   if (guestMode && (page === 'carga' || page === 'configuracion')) {
     showToast('Modo invitado — sin acceso a esta sección', 'info');
@@ -2688,6 +2946,7 @@ function navigate(page) {
   if (page === 'carga') renderCarga();
   if (page === 'configuracion') { renderConfig(); var _ct = 'general'; try { _ct = localStorage.getItem((IS_TEST ? 'test_' : '') + 'cfgTab') || 'general'; } catch (e) {} cfgTab(_ct, true); }
   if (page === 'recibos') renderRecibosPage();
+  if (page === 'ayuda') renderAyuda();
 }
 
 function changePeriod(dir) {
