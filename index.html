@@ -6035,6 +6035,7 @@ async function triggerRecibosWorkflow(extractos) {
     await cargarRecibosTracking(periodoKey);
 
     var nuevos = [];
+    var cambios = 0;
     var ORG_REF = db.collection('org').doc(ORG_ID);
     var ahora = new Date().toISOString();
 
@@ -6056,6 +6057,7 @@ async function triggerRecibosWorkflow(extractos) {
             };
             await ORG_REF.collection('recibos-tracking').doc(trackKey).set(upd, { merge: true });
             Object.assign(existente, upd);
+            cambios++;
           }
         }
         continue;
@@ -6080,6 +6082,7 @@ async function triggerRecibosWorkflow(extractos) {
 
       await ORG_REF.collection('recibos-tracking').doc(trackKey).set(trackDoc);
       recibosTracking[trackKey] = Object.assign({ id: trackKey }, trackDoc);
+      cambios++;
       if (asignacion) nuevos.push(trackDoc);
     }
 
@@ -6098,8 +6101,10 @@ async function triggerRecibosWorkflow(extractos) {
     }
 
     updateBadgeRecibos();
+    return cambios;
   } catch(e) {
     console.warn('Error en triggerRecibosWorkflow:', e);
+    return 0;
   }
 }
 
@@ -6204,14 +6209,24 @@ function updateBadgeRecibos() {
 }
 
 // ----- Render de la pagina Recibos -----
-async function renderRecibosPage() {
+async function renderRecibosPage(_sinSync) {
   var periodoKey = getPeriodKey();
   var label = document.getElementById('recibos-periodo-label');
   if (label) label.textContent = 'Período: ' + periodoKey;
 
-  // Crear tracking faltante (p. ej. transacciones clasificadas como empresariales después de subir el extracto)
-  await triggerRecibosWorkflow();
+  // Mostrar de inmediato lo que ya existe (una sola lectura) y sincronizar en segundo plano
+  var _tb = document.getElementById('recibos-body');
+  if (_tb && !Object.keys(recibosTracking).length) {
+    _tb.innerHTML = '<tr class="no-data-row"><td colspan="6">Cargando recibos…</td></tr>';
+  }
   await cargarRecibosTracking(periodoKey);
+  if (!_sinSync) {
+    // Crea el seguimiento faltante (p. ej. clasificadas como empresariales después de subir el extracto)
+    // y asigna responsables a pendientes; si cambió algo, vuelve a pintar.
+    triggerRecibosWorkflow().then(function(cambios) {
+      if (cambios && document.getElementById('page-recibos').classList.contains('active')) renderRecibosPage(true);
+    });
+  }
   updateBadgeRecibos();
 
   var items = Object.values(recibosTracking);
@@ -6642,6 +6657,14 @@ if (_origRenderConfig) {
     renderAsignacionesConfig();
   };
 }
+
+// Badge de pendientes en el menú desde que se inicia sesión
+auth.onAuthStateChanged(function(u) {
+  if (!u) return;
+  setTimeout(function() {
+    cargarRecibosTracking(getPeriodKey()).then(updateBadgeRecibos).catch(function() {});
+  }, 2500);
+});
 
 // Cargar asignaciones al inicio (después de loadFromFirebase)
 document.addEventListener('DOMContentLoaded', function() {
