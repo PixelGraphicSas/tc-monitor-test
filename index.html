@@ -736,6 +736,29 @@
     text-align: center;
   }
 
+  /* CONFIG: pestañas */
+  .cfg-tabs {
+    display: flex; gap: 4px; margin-bottom: 22px; padding: 4px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .cfg-tabs::-webkit-scrollbar { display: none; }
+  .cfg-tab {
+    flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 10px 16px; border: 0; border-radius: 9px; background: transparent; color: var(--text3);
+    font-family: var(--font-display); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
+    transition: background .15s, color .15s;
+  }
+  .cfg-tab:hover { color: var(--text); background: var(--surface2); }
+  .cfg-tab.active { background: var(--accent); color: #fff; box-shadow: 0 2px 10px rgba(79,142,247,.35); }
+  .cfg-ico { font-size: 14px; line-height: 1; }
+  #page-configuracion[data-tab="general"] .settings-section:not([data-tab="general"]),
+  #page-configuracion[data-tab="clasif"] .settings-section:not([data-tab="clasif"]),
+  #page-configuracion[data-tab="recibos"] .settings-section:not([data-tab="recibos"]),
+  #page-configuracion[data-tab="notif"] .settings-section:not([data-tab="notif"]),
+  #page-configuracion[data-tab="equipo"] .settings-section:not([data-tab="equipo"]) { display: none !important; }
+  @media (max-width: 700px) { .cfg-tab { padding: 9px 12px; } .cfg-ico { display: none; } }
+
   /* SETTINGS */
   .settings-section {
     background: var(--surface);
@@ -1651,13 +1674,21 @@
       <div class="page-header">
         <div>
           <div class="page-title">Configuración</div>
-          <div class="page-subtitle">Administra tarjetas, reglas y parámetros del sistema</div>
+          <div class="page-subtitle">Ajusta el sistema por áreas: general, clasificación, recibos, notificaciones y equipo</div>
         </div>
         <button class="btn btn-primary btn-sm" onclick="saveConfig()">Guardar cambios</button>
       </div>
 
+      <div class="cfg-tabs" role="tablist" id="cfg-tabs">
+        <button class="cfg-tab" role="tab" data-t="general" onclick="cfgTab('general')"><span class="cfg-ico">&#9881;</span>General</button>
+        <button class="cfg-tab" role="tab" data-t="clasif" onclick="cfgTab('clasif')"><span class="cfg-ico">&#127991;</span>Clasificaci&#243;n</button>
+        <button class="cfg-tab" role="tab" data-t="recibos" onclick="cfgTab('recibos')"><span class="cfg-ico">&#128247;</span>Recibos</button>
+        <button class="cfg-tab" role="tab" data-t="notif" onclick="cfgTab('notif')"><span class="cfg-ico">&#128276;</span>Notificaciones</button>
+        <button class="cfg-tab" role="tab" data-t="equipo" onclick="cfgTab('equipo')"><span class="cfg-ico">&#128101;</span>Equipo y accesos</button>
+      </div>
+
       <!-- USUARIOS DEL SISTEMA -->
-      <div class="settings-section">
+      <div class="settings-section" data-tab="equipo">
         <div class="settings-section-title" style="justify-content:space-between">
           <span>&#128101; Usuarios del sistema</span>
           <button class="btn btn-primary btn-sm" onclick="openNewUserModal()">+ Nuevo usuario</button>
@@ -1667,7 +1698,7 @@
         </div>
       </div>
 
-      <div class="settings-section">
+      <div class="settings-section" data-tab="equipo">
         <div class="settings-section-title" style="justify-content:space-between">
           <span>👤 Miembros</span>
           <button class="btn btn-ghost btn-sm" onclick="addMiembro()">+ Agregar miembro</button>
@@ -1677,7 +1708,7 @@
         </div>
       </div>
 
-      <div class="settings-section">
+      <div class="settings-section" data-tab="general">
         <div class="settings-section-title">🖼 Logo de la empresa</div>
         <div style="display:flex;align-items:flex-start;gap:20px;flex-wrap:wrap">
           <!-- Preview -->
@@ -1713,7 +1744,7 @@
         </div>
       </div>
 
-      <div class="settings-section">
+      <div class="settings-section" data-tab="clasif">
         <div class="settings-section-title" style="justify-content:space-between">
           <span>📂 Categorías y subcategorías</span>
           <button class="btn btn-ghost btn-sm" onclick="addCategoria()">+ Agregar categoría</button>
@@ -1721,7 +1752,7 @@
         <div id="categorias-config"></div>
       </div>
 
-      <div class="settings-section">
+      <div class="settings-section" data-tab="clasif">
         <div class="settings-section-title">🏷 Reglas de clasificación automática</div>
         <div class="settings-row">
           <div class="settings-row-info">
@@ -1746,7 +1777,7 @@
         </div>
       </div>
 
-      <div class="settings-section">
+      <div class="settings-section" data-tab="general">
         <div class="settings-section-title">📊 Parámetros</div>
         <div class="settings-row">
           <div class="settings-row-info">
@@ -1779,7 +1810,7 @@
         </div>
       </div>
 
-      <div class="settings-section">
+      <div class="settings-section" data-tab="general">
         <div class="settings-section-title" style="justify-content:space-between">
           <span>🗄 Datos almacenados</span>
           <div style="display:flex;gap:8px">
@@ -1799,7 +1830,7 @@
       </div>
 
       <!-- RECIBOS: ASIGNACIONES -->
-      <div class="settings-section">
+      <div class="settings-section" data-tab="recibos">
         <div class="settings-section-title" style="justify-content:space-between">
           <span>&#128247; Recibos y Soportes — Asignaciones</span>
           <button class="btn btn-ghost btn-sm" onclick="agregarAsignacionRecibo()">+ Agregar asignaci&#243;n</button>
@@ -1817,7 +1848,7 @@
       </div>
 
       <!-- RECIBOS: EMAIL REMITENTE -->
-      <div class="settings-section">
+      <div class="settings-section" data-tab="notif">
         <div class="settings-section-title">&#128231; Configuraci&#243;n de notificaciones</div>
         <div class="settings-row">
           <div class="settings-row-info">
@@ -2545,6 +2576,18 @@ function getPeriodData() {
 // ============================================================
 // NAVIGATION
 // ============================================================
+function cfgTab(t, noSave) {
+  var pg = document.getElementById('page-configuracion');
+  if (!pg) return;
+  if (!document.querySelector('.cfg-tab[data-t="' + t + '"]')) t = 'general';
+  pg.setAttribute('data-tab', t);
+  document.querySelectorAll('#cfg-tabs .cfg-tab').forEach(function(b) {
+    var on = b.getAttribute('data-t') === t;
+    b.classList.toggle('active', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  if (!noSave) { try { localStorage.setItem((IS_TEST ? 'test_' : '') + 'cfgTab', t); } catch (e) {} }
+}
+
 function navigate(page) {
   // Block guest access to editing pages
   if (guestMode && (page === 'carga' || page === 'configuracion')) {
@@ -2567,7 +2610,7 @@ function navigate(page) {
   if (page === 'miembro-detalle') renderDetalle();
   if (page === 'cuotas') renderCuotas();
   if (page === 'carga') renderCarga();
-  if (page === 'configuracion') renderConfig();
+  if (page === 'configuracion') { renderConfig(); var _ct = 'general'; try { _ct = localStorage.getItem((IS_TEST ? 'test_' : '') + 'cfgTab') || 'general'; } catch (e) {} cfgTab(_ct, true); }
   if (page === 'recibos') renderRecibosPage();
 }
 
