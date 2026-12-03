@@ -6610,7 +6610,7 @@ function updateBadgeRecibos() {
 async function renderRecibosPage(_sinSync) {
   var periodoKey = getPeriodKey();
   var label = document.getElementById('recibos-periodo-label');
-  if (label) label.textContent = 'Período: ' + periodoKey;
+  if (label) label.innerHTML = '<span style="color:var(--green,#34d399)" title="La lista se actualiza sola cuando alguien sube o cambia un recibo">● En vivo</span> · Período: ' + periodoKey;
 
   // Mostrar de inmediato lo que ya existe (una sola lectura) y sincronizar en segundo plano
   var _tb = document.getElementById('recibos-body');
@@ -7165,6 +7165,51 @@ if (_origRenderConfig) {
 // Contador de pendientes en el menú: se llama al cargar los datos y al cambiar de período
 function refrescarBadgeRecibos() {
   cargarRecibosTracking(getPeriodKey()).then(updateBadgeRecibos).catch(function() {});
+  iniciarTiempoRealRecibos();
+}
+
+// ----- Tiempo real: la app se entera sola de subidas y cambios en los recibos -----
+var _rtPortalUnsub = null, _rtTrackUnsub = null, _rtTrackPeriodo = '', _rtTimer = null, _rtBusy = false, _rtPend = false;
+function _recibosActiva() { var p = document.getElementById('page-recibos'); return !!(p && p.classList.contains('active')); }
+
+async function _procesarPortalEnVivo() {
+  if (_rtBusy) { _rtPend = true; return; }
+  _rtBusy = true;
+  try {
+    var c = await procesarSubidasPortal();
+    if (c) { updateBadgeRecibos(); if (_recibosActiva()) renderRecibosPage(true); }
+  } finally {
+    _rtBusy = false;
+    if (_rtPend) { _rtPend = false; _procesarPortalEnVivo(); }
+  }
+}
+
+function iniciarTiempoRealRecibos() {
+  if (typeof currentUser === 'undefined' || !currentUser || (typeof guestMode !== 'undefined' && guestMode)) return;
+  var ORG_REF = db.collection('org').doc(ORG_ID);
+  // 1) Subidas desde el portal: se marcan como recibidas en cuanto llegan
+  if (!_rtPortalUnsub) {
+    _rtPortalUnsub = ORG_REF.collection('portal').onSnapshot(function(snap) {
+      var hayNuevas = false;
+      snap.docChanges().forEach(function(ch) { var d = ch.doc.data() || {}; if (d.subidos && Object.keys(d.subidos).length) hayNuevas = true; });
+      if (hayNuevas) _procesarPortalEnVivo();
+    }, function(e) { console.warn('[tiempo real] portal:', e.code || e.message); _rtPortalUnsub = null; });
+  }
+  // 2) Registros del período activo: refleja cualquier cambio (otro usuario, otro dispositivo)
+  var pk = getPeriodKey();
+  if (_rtTrackUnsub && _rtTrackPeriodo === pk) return;
+  if (_rtTrackUnsub) { _rtTrackUnsub(); _rtTrackUnsub = null; }
+  _rtTrackPeriodo = pk;
+  var primera = true;
+  _rtTrackUnsub = ORG_REF.collection('recibos-tracking').where('periodoKey', '==', pk).onSnapshot(function(snap) {
+    var nuevo = {};
+    snap.forEach(function(doc) { nuevo[doc.id] = Object.assign({ id: doc.id }, doc.data()); });
+    recibosTracking = nuevo;
+    updateBadgeRecibos();
+    if (primera) { primera = false; return; }
+    clearTimeout(_rtTimer);
+    _rtTimer = setTimeout(function() { if (_recibosActiva()) renderRecibosPage(true); }, 300);
+  }, function(e) { console.warn('[tiempo real] recibos:', e.code || e.message); _rtTrackUnsub = null; });
 }
 
 // Cargar asignaciones al inicio (después de loadFromFirebase)
