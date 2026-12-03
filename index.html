@@ -6004,17 +6004,19 @@ async function cargarAsignaciones() {
 
 // ----- Carga del tracking de recibos del periodo activo -----
 async function cargarRecibosTracking(periodoKey) {
-  recibosTracking = {};
+  // Se arma en un objeto local y se asigna de una vez: evita que otras funciones vean el cache vacío mientras carga
+  var nuevo = {};
   try {
     var snap = await db.collection('org').doc(ORG_ID)
       .collection('recibos-tracking')
       .where('periodoKey', '==', periodoKey).get();
     snap.forEach(function(doc) {
-      recibosTracking[doc.id] = Object.assign({ id: doc.id }, doc.data());
+      nuevo[doc.id] = Object.assign({ id: doc.id }, doc.data());
     });
   } catch(e) {
     console.warn('Error cargando tracking recibos:', e);
   }
+  recibosTracking = nuevo;
 }
 
 // ----- Buscar email asignado para una descripcion -----
