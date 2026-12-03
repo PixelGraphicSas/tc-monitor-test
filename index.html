@@ -1835,9 +1835,9 @@
         <div class="settings-row">
           <div class="settings-row-info">
             <strong>URL del portal de subida</strong>
-            <span>Link que se incluir&#225; en el correo para que el colaborador suba su PDF</span>
+            <span>Link base del portal en el correo (d&#233;jalo vac&#237;o para usar el portal.html de este sitio; a cada colaborador se le agrega su enlace &#250;nico)</span>
           </div>
-          <input type="text" id="recibos-portal-url" class="settings-input" placeholder="https://pixelgraphicsas.github.io/tc-portal" style="width:320px">
+          <input type="text" id="recibos-portal-url" class="settings-input" placeholder="Vacío = usa portal.html de este mismo sitio" style="width:320px">
         </div>
         <div class="settings-row">
           <div class="settings-row-info">
@@ -6209,6 +6209,70 @@ async function enviarRecordatoriosRecibos() {
   renderRecibosPage();
 }
 
+// ----- Portal de subida: enlace único por colaborador -----
+function _nuevoTokenPortal() {
+  var a = new Uint8Array(24); crypto.getRandomValues(a);
+  return Array.from(a).map(function(b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+}
+
+function _urlPortalBase() {
+  var manual = (config.params.recibosPortalUrl || '').trim();
+  if (manual) return manual;
+  return location.origin + location.pathname.replace(/[^\/]*$/, '') + 'portal.html';
+}
+
+// Crea (o reutiliza) el enlace del colaborador y deja su lista de recibos pendientes actualizada. Devuelve la URL.
+async function sincronizarPortal(email, nombre) {
+  var ORG_REF = db.collection('org').doc(ORG_ID);
+  var snap = await ORG_REF.collection('recibos-tracking')
+    .where('emailResponsable', '==', email).where('estado', '==', 'pendiente').get();
+  var items = [];
+  snap.forEach(function(d) {
+    var r = d.data();
+    items.push({ id: d.id, periodoKey: r.periodoKey || '', fecha: r.fecha || '', descripcion: r.descripcion || '',
+      valor: r.valor || 0, moneda: r.moneda || 'COP', tarjetaNum: r.tarjetaNum || '' });
+  });
+  var q = await ORG_REF.collection('portal').where('email', '==', email).limit(1).get();
+  var ref, esNuevo = q.empty;
+  ref = esNuevo ? ORG_REF.collection('portal').doc(_nuevoTokenPortal()) : q.docs[0].ref;
+  var datos = { email: email, nombre: nombre || '', items: items,
+    scriptUrl: (config.params.recibosScriptUrl || '').trim(), actualizadoEn: firebase.firestore.FieldValue.serverTimestamp() };
+  if (esNuevo) datos.subidos = {};
+  await ref.set(datos, { merge: true });
+  return _urlPortalBase() + '?t=' + ref.id;
+}
+
+// Procesa los recibos que los colaboradores subieron por el portal: los marca como recibidos con su enlace de Drive.
+async function procesarSubidasPortal() {
+  try {
+    var ORG_REF = db.collection('org').doc(ORG_ID);
+    var snap = await ORG_REF.collection('portal').get();
+    var cambios = 0;
+    for (var k = 0; k < snap.docs.length; k++) {
+      var doc = snap.docs[k], d = doc.data(), sub = d.subidos || {};
+      var ids = Object.keys(sub);
+      if (!ids.length) continue;
+      var validos = (d.items || []).map(function(i) { return i.id; });
+      for (var i = 0; i < ids.length; i++) {
+        var id = ids[i], u = sub[id] || {};
+        // Solo se aceptan recibos de este enlace y con enlace de Drive
+        if (validos.indexOf(id) < 0 || String(u.url || '').indexOf('https://drive.google.com/') !== 0) continue;
+        var upd = { estado: 'recibido', urlDrive: u.url, archivo: u.nombre || '', recibidoEn: u.fecha || new Date().toISOString(), recibidoVia: 'portal' };
+        await ORG_REF.collection('recibos-tracking').doc(id).set(upd, { merge: true });
+        if (recibosTracking[id]) Object.assign(recibosTracking[id], upd);
+        cambios++;
+      }
+      var restantes = (d.items || []).filter(function(i) { return !(i.id in sub); });
+      await doc.ref.update({ items: restantes, subidos: {} });
+    }
+    if (cambios) updateBadgeRecibos();
+    return cambios;
+  } catch (e) {
+    console.warn('Error procesando subidas del portal:', e);
+    return 0;
+  }
+}
+
 // ----- Envío real de correos (vía Google Apps Script) -----
 async function enviarCorreoRecibos(to, subject, text, html) {
   var url = (config.params.recibosScriptUrl || '').trim();
@@ -6230,10 +6294,10 @@ async function enviarCorreoRecibos(to, subject, text, html) {
   if (!data.ok) throw new Error(data.error || 'Error desconocido del Apps Script');
 }
 
-function _armarAvisoAsignacion(nombre, items) {
+function _armarAvisoAsignacion(nombre, items, portalUrl) {
   var clave = function(f) { var p = String(f || '').split('/'); return p.length === 3 ? p[2] + p[1] + p[0] : String(f || ''); };
   items = items.slice().sort(function(a, b) { return clave(a.fecha).localeCompare(clave(b.fecha)); });
-  var portalUrl = (config.params.recibosPortalUrl || '').trim();
+  portalUrl = portalUrl || '';
   var valorTxt = function(r) { return r.moneda === 'USD' ? 'US$' + (parseFloat(r.valor) || 0).toFixed(2) : fmtCOP(r.valor); };
   var asunto = 'Tienes ' + items.length + ' recibo' + (items.length > 1 ? 's' : '') + ' por subir — TC Pixel Graphic';
   var lineas = items.map(function(r) {
@@ -6282,8 +6346,9 @@ async function notificarAsignaciones(soloEmail) {
   var ok = 0, fallos = [];
   for (var i = 0; i < emails.length; i++) {
     var em = emails[i], g = porEmail[em];
-    var m = _armarAvisoAsignacion(g.nombre || em.split('@')[0], g.items);
     try {
+      var enlace = await sincronizarPortal(em, g.nombre);
+      var m = _armarAvisoAsignacion(g.nombre || em.split('@')[0], g.items, enlace);
       await enviarCorreoRecibos(em, m.asunto, m.text, m.html);
       var ahora = new Date().toISOString();
       for (var j = 0; j < g.items.length; j++) {
@@ -6353,8 +6418,8 @@ async function renderRecibosPage(_sinSync) {
   if (!_sinSync) {
     // Crea el seguimiento faltante (p. ej. clasificadas como empresariales después de subir el extracto)
     // y asigna responsables a pendientes; si cambió algo, vuelve a pintar.
-    triggerRecibosWorkflow().then(function(cambios) {
-      if (cambios && document.getElementById('page-recibos').classList.contains('active')) renderRecibosPage(true);
+    Promise.all([triggerRecibosWorkflow(), procesarSubidasPortal()]).then(function(r) {
+      if ((r[0] || r[1]) && document.getElementById('page-recibos').classList.contains('active')) renderRecibosPage(true);
     });
   }
   updateBadgeRecibos();

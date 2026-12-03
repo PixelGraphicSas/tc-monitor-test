@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Subir recibos — Pixel Graphic</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+  :root { --bg:#f0f4fa; --card:#fff; --text:#111827; --muted:#6b7280; --line:#e5e7eb; --accent:#2563eb; --ok:#16a34a; --err:#dc2626; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f1218; --card:#161c26; --text:#e5e7eb; --muted:#8b93a3; --line:#252d3a; --accent:#4f8ef7; --ok:#34d399; --err:#f87171; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .banner { background:#f59e0b; color:#000; font:600 12px monospace; text-align:center; padding:4px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .row { display:flex; gap:12px; align-items:center; padding:12px 14px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .row:last-child { border-bottom:0; }
+  .info { flex:1; min-width:180px; }
+  .desc { font-weight:600; }
+  .meta { color:var(--muted); font-size:13px; }
+  .valor { font-variant-numeric: tabular-nums; white-space:nowrap; }
+  button.up { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:9px 14px; font-size:14px; cursor:pointer; }
+  button.up:disabled { opacity:.6; cursor:default; }
+  .ok { color:var(--ok); font-weight:600; }
+  .err { color:var(--err); font-size:13px; flex-basis:100%; }
+  .msg { padding:28px 18px; text-align:center; color:var(--muted); }
+  input[type=file] { display:none; }
+</style>
+</head>
+<body>
+<div id="banner"></div>
+<div class="wrap">
+  <h1 id="titulo">Subir recibos</h1>
+  <p class="sub" id="sub">Pixel Graphic · Contabilidad</p>
+  <div class="card" id="lista"><div class="msg">Cargando…</div></div>
+  <p class="sub" style="margin-top:16px;font-size:13px">Formatos permitidos: PDF, PNG, JPG o WEBP (máx. 10 MB). Este enlace es personal: no lo compartas.</p>
+</div>
+<script>
+// Misma lógica que la app: en rutas "test" o localhost se usan los datos de prueba
+var IS_TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || /[?&]test=1\b/.test(location.search) || /test/i.test(location.pathname);
+var ORG_ID = IS_TEST ? 'pixel-tc-monitor-test' : 'pixel-tc-monitor';
+if (IS_TEST) { var b = document.getElementById('banner'); b.className = 'banner'; b.textContent = 'VERSIÓN DE PRUEBA'; }
+
+firebase.initializeApp({
+  apiKey: "AIzaSyBjSBIz7fln50ldWYqj80irWVrCEkcadoQ",
+  authDomain: "tc-monitor-pixel.firebaseapp.com",
+  projectId: "tc-monitor-pixel",
+  storageBucket: "tc-monitor-pixel.firebasestorage.app",
+  messagingSenderId: "1023587303441",
+  appId: "1:1023587303441:web:58a80ffb648ae7fc98b1b0"
+});
+var db = firebase.firestore();
+var token = (new URLSearchParams(location.search).get('t') || '').trim();
+var ref = null, datos = null;
+
+function esc(v) { var d = document.createElement('div'); d.textContent = v == null ? '' : v; return d.innerHTML; }
+function valorTxt(r) {
+  var v = parseFloat(r.valor) || 0;
+  return r.moneda === 'USD' ? 'US$' + v.toFixed(2) : '$' + Math.round(v).toLocaleString('es-CO');
+}
+function msg(t) { document.getElementById('lista').innerHTML = '<div class="msg">' + esc(t) + '</div>'; }
+
+async function cargar() {
+  if (!/^[a-f0-9]{48}$/.test(token)) { msg('Enlace inválido. Usa el enlace que llegó a tu correo.'); return; }
+  try {
+    ref = db.collection('org').doc(ORG_ID).collection('portal').doc(token);
+    var snap = await ref.get();
+    if (!snap.exists) { msg('Este enlace no existe o fue reemplazado. Pide uno nuevo a Contabilidad.'); return; }
+    datos = snap.data();
+    pintar();
+  } catch (e) { msg('No se pudo cargar. Intenta de nuevo en un momento.'); }
+}
+
+function pintar() {
+  document.getElementById('titulo').textContent = 'Hola' + (datos.nombre ? ', ' + datos.nombre : '');
+  var items = (datos.items || []).slice().sort(function (a, b) { return (a.fecha || '').localeCompare(b.fecha || ''); });
+  var sub = datos.subidos || {};
+  var pend = items.filter(function (i) { return !sub[i.id]; }).length;
+  document.getElementById('sub').textContent = items.length
+    ? (pend ? 'Tienes ' + pend + ' recibo(s) por subir.' : '¡Listo! No tienes recibos pendientes.')
+    : 'No tienes recibos pendientes.';
+  if (!items.length) { msg('No hay recibos pendientes.'); return; }
+  var html = '';
+  items.forEach(function (i) {
+    var hecho = sub[i.id];
+    html += '<div class="row" id="row-' + esc(i.id) + '">'
+      + '<div class="info"><div class="desc">' + esc(i.descripcion) + '</div>'
+      + '<div class="meta">' + esc(i.fecha) + (i.tarjetaNum ? ' · tarjeta ****' + esc(String(i.tarjetaNum).slice(-4)) : '') + '</div></div>'
+      + '<div class="valor">' + esc(valorTxt(i)) + '</div>'
+      + (hecho ? '<span class="ok">✓ Subido</span>'
+        : '<button class="up" data-id="' + esc(i.id) + '">Subir recibo</button>')
+      + '</div>';
+  });
+  var cont = document.getElementById('lista');
+  cont.innerHTML = html;
+  cont.querySelectorAll('button.up').forEach(function (btn) {
+    btn.onclick = function () { elegirArchivo(btn.getAttribute('data-id'), btn); };
+  });
+}
+
+function elegirArchivo(itemId, btn) {
+  var inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'application/pdf,image/png,image/jpeg,image/webp';
+  inp.onchange = function () { if (inp.files[0]) subir(itemId, inp.files[0], btn); };
+  inp.click();
+}
+
+function errorFila(btn, t) {
+  var row = btn.closest('.row');
+  var e = row.querySelector('.err');
+  if (!e) { e = document.createElement('div'); e.className = 'err'; row.appendChild(e); }
+  e.textContent = t;
+}
+
+async function subir(itemId, file, btn) {
+  if (file.size > 10 * 1024 * 1024) { errorFila(btn, 'El archivo supera 10 MB.'); return; }
+  if (!datos.scriptUrl) { errorFila(btn, 'El envío no está configurado. Avisa a Contabilidad.'); return; }
+  btn.disabled = true; btn.textContent = 'Subiendo…';
+  try {
+    var b64 = await new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () { res(String(fr.result).split(',')[1] || ''); };
+      fr.onerror = function () { rej(new Error('No se pudo leer el archivo')); };
+      fr.readAsDataURL(file);
+    });
+    var resp = await fetch(datos.scriptUrl, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'upload', org: ORG_ID, portalToken: token, itemId: itemId, mime: file.type, data: b64 })
+    });
+    var r = await resp.json();
+    if (!r.ok) throw new Error(r.error || 'Error al subir');
+    // Registrar la subida (la app la procesa y marca el recibo como recibido)
+    await ref.update(new firebase.firestore.FieldPath('subidos', itemId),
+      { url: r.url, nombre: r.nombre, fecha: new Date().toISOString() });
+    datos.subidos = datos.subidos || {};
+    datos.subidos[itemId] = { url: r.url };
+    pintar();
+  } catch (e) {
+    btn.disabled = false; btn.textContent = 'Subir recibo';
+    errorFila(btn, 'No se pudo subir: ' + e.message);
+  }
+}
+cargar();
+</script>
+</body>
+</html>

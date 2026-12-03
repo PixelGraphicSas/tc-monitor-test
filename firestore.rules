@@ -29,6 +29,18 @@ service cloud.firestore {
       allow read, write: if activo() && coll != 'usuarios';
     }
 
+    // ---- PORTAL DE RECIBOS: enlace único por colaborador (token aleatorio de 192 bits en la URL) ----
+    // Sin sesión: solo se puede LEER un documento si se conoce su token exacto, y solo se puede
+    // modificar el campo "subidos" (para registrar que subió un recibo). No hay listado público.
+    match /org/pixel-tc-monitor/portal/{token} {
+      allow get: if true;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['subidos']);
+    }
+    match /org/pixel-tc-monitor-test/portal/{token} {
+      allow get: if true;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['subidos']);
+    }
+
     // ---- VERSIÓN TEST (datos separados; accede quien esté activo en producción) ----
     match /org/pixel-tc-monitor-test {
       allow read, write: if activo();
