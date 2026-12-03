@@ -6192,6 +6192,8 @@ async function renderRecibosPage() {
   var label = document.getElementById('recibos-periodo-label');
   if (label) label.textContent = 'Período: ' + periodoKey;
 
+  // Crear tracking faltante (p. ej. transacciones clasificadas como empresariales después de subir el extracto)
+  await triggerRecibosWorkflow();
   await cargarRecibosTracking(periodoKey);
   updateBadgeRecibos();
 
