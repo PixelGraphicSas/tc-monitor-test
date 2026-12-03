@@ -223,8 +223,18 @@ function subirRecibo(d) {
 function compartirConLectores(file, org) {
   const raw = PropertiesService.getScriptProperties().getProperty('lectores_' + org);
   if (!raw) return;
+  const tokenOAuth = ScriptApp.getOAuthToken();
   JSON.parse(raw).forEach(function (mail) {
-    try { file.addViewer(mail); } catch (e) { console.warn('No se pudo compartir con', mail, String(e)); }
+    try {
+      // Permiso de lectura SIN correo de "elemento compartido" (sendNotificationEmail=false)
+      const r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + file.getId()
+        + '/permissions?sendNotificationEmail=false&supportsAllDrives=true', {
+        method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+        headers: { Authorization: 'Bearer ' + tokenOAuth },
+        payload: JSON.stringify({ type: 'user', role: 'reader', emailAddress: mail })
+      });
+      if (r.getResponseCode() >= 300) console.warn('No se pudo compartir con', mail, r.getContentText().slice(0, 200));
+    } catch (e) { console.warn('No se pudo compartir con', mail, String(e)); }
   });
 }
 
