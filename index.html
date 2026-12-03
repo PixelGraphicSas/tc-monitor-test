@@ -736,6 +736,20 @@
     text-align: center;
   }
 
+  /* SIDEBAR: usuario conectado */
+  #sidebar-user { align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--border); }
+  .su-avatar {
+    width: 34px; height: 34px; border-radius: 50%; flex: none; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, var(--accent), #7c5cf0); color: #fff;
+    font-family: var(--font-display); font-weight: 700; font-size: 13px;
+    box-shadow: 0 0 0 2px var(--surface3);
+  }
+  .su-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .su-info { min-width: 0; line-height: 1.25; }
+  .su-name { font-size: 12.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .su-email { font-family: var(--font-mono); font-size: 10px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
   /* CONFIG: pestañas */
   .cfg-tabs {
     display: flex; gap: 4px; margin-bottom: 22px; padding: 4px;
@@ -972,7 +986,7 @@
       padding: 0 4px; z-index: 200; overflow-x: auto;
       justify-content: space-around; align-items: center; gap: 0;
     }
-    .sidebar .logo, .nav-section-label, #sidebar-logout,
+    .sidebar .logo, .nav-section-label, #sidebar-logout, #sidebar-user,
     .period-selector, .theme-toggle { display: none !important; }
     .nav-item {
       flex-direction: column; padding: 6px 8px; font-size: 9px;
@@ -1061,6 +1075,13 @@
       </div>
     </nav>
 
+    <div id="sidebar-user" style="display:none">
+      <div class="su-avatar" id="su-avatar"></div>
+      <div class="su-info">
+        <div class="su-name" id="su-name"></div>
+        <div class="su-email" id="su-email"></div>
+      </div>
+    </div>
     <div id="sidebar-logout" onclick="doLogout()" title="Cerrar sesión"
       style="display:none;align-items:center;gap:8px;padding:10px 20px;
              border-top:1px solid var(--border);cursor:pointer;font-size:12px;
@@ -2406,6 +2427,30 @@ async function doRegister() {
     errEl.style.display = 'block';
     document.getElementById('auth-btn').textContent = 'Entrar';
   }
+}
+
+function renderSidebarUser() {
+  var box = document.getElementById('sidebar-user');
+  if (!box || !currentUser) return;
+  var d = window._userDocData || {};
+  var email = currentUser.email || d.email || '';
+  var nombre = d.nombre || currentUser.displayName || (email ? email.split('@')[0] : 'Usuario');
+  var av = document.getElementById('su-avatar');
+  av.innerHTML = '';
+  if (currentUser.photoURL) {
+    var img = document.createElement('img');
+    img.src = currentUser.photoURL; img.alt = ''; img.referrerPolicy = 'no-referrer';
+    img.onerror = function() { av.textContent = _iniciales(nombre); };
+    av.appendChild(img);
+  } else { av.textContent = _iniciales(nombre); }
+  document.getElementById('su-name').textContent = nombre;
+  document.getElementById('su-email').textContent = email;
+  box.title = nombre + (email ? ' · ' + email : '');
+  box.style.display = 'flex';
+}
+function _iniciales(n) {
+  var p = String(n).trim().split(/\s+/).filter(Boolean);
+  return ((p[0] || '?')[0] + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase();
 }
 
 async function doLogout() {
@@ -5650,6 +5695,7 @@ auth.onAuthStateChanged(async (user) => {
         document.querySelector('.app').style.display = 'none';
         return;
       }
+      window._userDocData = userDoc.exists ? userDoc.data() : null;
       if (!userDoc.exists) {
         // Ya no se auto-registra: solo un administrador puede dar acceso (Configuración → Usuarios)
         await auth.signOut();
@@ -5677,6 +5723,7 @@ auth.onAuthStateChanged(async (user) => {
     // Show logout button in sidebar
     const logoutBtn = document.getElementById('sidebar-logout');
     if (logoutBtn) logoutBtn.style.display = 'flex';
+    renderSidebarUser();
     // Render dashboard NOW that data is loaded (not before)
     if (typeof Chart !== 'undefined') {
       renderDashboard();
