@@ -1852,6 +1852,7 @@
         </div>
         <div style="display:flex;gap:8px;align-items:center">
           <span id="recibos-periodo-label" style="font-family:var(--font-mono);font-size:11px;color:var(--text3)"></span>
+          <button class="btn btn-ghost btn-sm" onclick="abrirAsignarRecibo('')">+ Agregar asignaci&#243;n</button>
           <button class="btn btn-ghost btn-sm" onclick="exportRecibosExcel()">&#8595; Exportar</button>
           <button class="btn btn-primary btn-sm" onclick="enviarRecordatoriosRecibos()">&#9993; Reenviar recordatorios</button>
         </div>
@@ -6282,10 +6283,13 @@ async function renderRecibosPage() {
       ? ('$' + (parseFloat(r.valor) || 0).toFixed(2) + ' USD')
       : fmtCOP(r.valor);
 
+    var btnAsig = function(txt) {
+      return ' <button class="btn btn-ghost btn-sm" style="padding:1px 8px;font-size:11px" onclick="abrirAsignarRecibo(\'' + r.id + '\')">' + txt + '</button>';
+    };
     var persona = r.nombreResponsable || r.emailResponsable
-      ? ('<div style="font-size:12px">' + (r.nombreResponsable || r.emailResponsable) + '</div>'
+      ? ('<div style="font-size:12px">' + (r.nombreResponsable || r.emailResponsable) + btnAsig('✎') + '</div>'
           + '<div style="font-family:var(--font-mono);font-size:10px;color:var(--text3)">' + (r.emailResponsable || '') + '</div>')
-      : '<span style="color:var(--red);font-size:12px">⚠ Sin asignar</span>';
+      : '<span style="color:var(--red);font-size:12px">⚠ Sin asignar</span>' + btnAsig('+ Asignar');
 
     var acciones = r.estado === 'recibido'
       ? (r.urlDrive ? '<a href="' + r.urlDrive + '" target="_blank" class="btn btn-ghost btn-sm">📄 Ver</a>' : '<span style="color:var(--text3);font-size:11px">Sin enlace</span>')
@@ -6353,6 +6357,99 @@ function exportRecibosExcel() {
   var wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Recibos');
   XLSX.writeFile(wb, 'recibos-' + getPeriodKey() + '.xlsx');
+}
+
+// ----- Asignar responsable desde la página Recibos -----
+function _esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+
+async function abrirAsignarRecibo(trackId) {
+  await cargarAsignaciones();
+  var items = Object.values(recibosTracking).sort(function(a, b) { return (a.fecha || '').localeCompare(b.fecha || ''); });
+  var old = document.getElementById('asignar-overlay');
+  if (old) old.remove();
+
+  var conocidos = {};
+  asignacionesRecibos.forEach(function(a) { if (a.emailResponsable) conocidos[a.emailResponsable] = a.nombreResponsable || ''; });
+  Object.values(recibosTracking).forEach(function(r) { if (r.emailResponsable) conocidos[r.emailResponsable] = r.nombreResponsable || conocidos[r.emailResponsable] || ''; });
+
+  var opts = items.map(function(r) {
+    var v = r.moneda === 'USD' ? 'US$' + (parseFloat(r.valor) || 0).toFixed(2) : fmtCOP(r.valor);
+    return '<option value="' + _esc(r.id) + '"' + (r.id === trackId ? ' selected' : '') + '>'
+      + _esc((r.fecha || '') + ' · ' + (r.descripcion || '') + ' · ' + v) + '</option>';
+  }).join('');
+  var dl = Object.keys(conocidos).map(function(em) {
+    return '<option value="' + _esc(em) + '">' + _esc(conocidos[em]) + '</option>';
+  }).join('');
+
+  var ov = document.createElement('div');
+  ov.id = 'asignar-overlay';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.onclick = function(e) { if (e.target === ov) ov.remove(); };
+  ov.innerHTML = '<div style="background:var(--surface,#12151f);border:1px solid var(--border);border-radius:12px;width:min(560px,100%);padding:20px;display:flex;flex-direction:column;gap:12px">'
+    + '<div style="font-weight:600;font-size:15px">Asignar responsable</div>'
+    + '<label style="font-size:11px;color:var(--text3)">Transacción</label>'
+    + '<select id="asig-tx" class="settings-input" style="width:100%;font-size:12px">' + opts + '</select>'
+    + '<label style="font-size:11px;color:var(--text3)">Aplicar a</label>'
+    + '<label style="font-size:12px"><input type="radio" name="asig-alcance" value="fecha" checked> Solo las compras de esta fecha</label>'
+    + '<label style="font-size:12px"><input type="radio" name="asig-alcance" value="todas"> Todas las fechas de este comercio</label>'
+    + '<input id="asig-nombre" class="settings-input" style="width:100%" placeholder="Nombre">'
+    + '<input id="asig-email" class="settings-input" style="width:100%" placeholder="email@pixel-g.com" list="asig-emails">'
+    + '<datalist id="asig-emails">' + dl + '</datalist>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end">'
+    + '<button class="btn btn-ghost btn-sm" onclick="document.getElementById(\'asignar-overlay\').remove()">Cancelar</button>'
+    + '<button class="btn btn-primary btn-sm" onclick="guardarAsignacionDesdeRecibos()">Guardar</button></div>'
+    + '<div id="asig-msg" style="font-size:11px;color:var(--red)"></div></div>';
+  document.body.appendChild(ov);
+
+  var emailEl = document.getElementById('asig-email');
+  emailEl.addEventListener('input', function() {
+    var n = conocidos[emailEl.value.trim()];
+    var nombreEl = document.getElementById('asig-nombre');
+    if (n && !nombreEl.value) nombreEl.value = n;
+  });
+  if (trackId && recibosTracking[trackId]) {
+    document.getElementById('asig-nombre').value = recibosTracking[trackId].nombreResponsable || '';
+    emailEl.value = recibosTracking[trackId].emailResponsable || '';
+  }
+}
+
+async function guardarAsignacionDesdeRecibos() {
+  var msg = document.getElementById('asig-msg');
+  var trackId = document.getElementById('asig-tx').value;
+  var tr = recibosTracking[trackId];
+  var nombre = document.getElementById('asig-nombre').value.trim();
+  var email = document.getElementById('asig-email').value.trim();
+  var alcance = document.querySelector('input[name="asig-alcance"]:checked').value;
+  if (!tr) { msg.textContent = 'Elige una transacción.'; return; }
+  if (!email || email.indexOf('@') < 1) { msg.textContent = 'Escribe un email válido.'; return; }
+
+  var fecha = alcance === 'fecha' ? (tr.fecha || '') : '';
+  var ORG_REF = db.collection('org').doc(ORG_ID);
+  try {
+    // Reusar la asignación si ya existe una igual (misma descripción y fecha)
+    var existente = asignacionesRecibos.find(function(a) {
+      return (a.descripcion || '').toLowerCase() === (tr.descripcion || '').toLowerCase() && (a.fecha || '') === fecha;
+    });
+    var datos = {
+      descripcion: tr.descripcion, fecha: fecha,
+      nombreResponsable: nombre, emailResponsable: email,
+      actualizadoEn: firebase.firestore.FieldValue.serverTimestamp()
+    };
+    if (existente && existente.id) {
+      await ORG_REF.collection('asignaciones-recibos').doc(existente.id).set(datos, { merge: true });
+    } else {
+      await ORG_REF.collection('asignaciones-recibos').add(datos);
+    }
+    // La fila elegida se asigna directo (también si ya tenía otro responsable)
+    var upd = { emailResponsable: email, nombreResponsable: nombre, notificadoEn: new Date().toISOString() };
+    await ORG_REF.collection('recibos-tracking').doc(trackId).set(upd, { merge: true });
+    document.getElementById('asignar-overlay').remove();
+    showToast('Asignación guardada', 'ok');
+    await cargarAsignaciones();
+    await renderRecibosPage(); // aplica la asignación a las demás filas pendientes que coincidan
+  } catch (e) {
+    msg.textContent = 'Error: ' + e.message;
+  }
 }
 
 // ----- Configuracion: Render asignaciones -----
