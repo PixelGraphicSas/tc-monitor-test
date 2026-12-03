@@ -1876,6 +1876,7 @@
           <span id="recibos-periodo-label" style="font-family:var(--font-mono);font-size:11px;color:var(--text3)"></span>
           <button class="btn btn-ghost btn-sm" onclick="abrirAsignarRecibo('')">+ Agregar asignaci&#243;n</button>
           <button class="btn btn-ghost btn-sm" onclick="exportRecibosExcel()">&#8595; Exportar</button>
+          <button class="btn btn-ghost btn-sm" onclick="limpiarHuerfanosRecibos()" title="Elimina registros de recibos que ya no corresponden a ninguna transacción del período">&#129529; Limpiar hu&#233;rfanos</button>
           <button class="btn btn-ghost btn-sm" id="btn-avisar-asignados" onclick="notificarAsignaciones()">&#9993; Avisar asignados</button>
           <button class="btn btn-primary btn-sm" onclick="enviarRecordatoriosRecibos()">&#9993; Reenviar recordatorios</button>
         </div>
@@ -6253,6 +6254,55 @@ async function sincronizarPortal(email, nombre) {
   return _urlPortalBase() + '?t=' + ref.id;
 }
 
+// ----- Limpieza de registros huérfanos del período activo -----
+// Huérfano = registro de recibo pendiente cuya transacción ya no existe en el período
+// (p. ej. tras borrar y recargar extractos) o ya no es empresarial. Los "recibidos" no se tocan.
+async function limpiarHuerfanosRecibos() {
+  var periodoKey = getPeriodKey();
+  var vivos = {};
+  (getPeriodData().transacciones || []).forEach(function(t) {
+    if (t.naturaleza === 'empresarial' && !t.isAbono) {
+      var txId = t.id || (t.fecha + '_' + t.descripcion).replace(/\s+/g, '_').substring(0, 60);
+      vivos[periodoKey + '_' + txId] = true;
+    }
+  });
+  if (!Object.keys(vivos).length) {
+    showToast('Este período no tiene transacciones empresariales cargadas: no se limpia nada por seguridad.', 'info');
+    return;
+  }
+  await cargarRecibosTracking(periodoKey);
+  var todos = Object.values(recibosTracking);
+  var huerfanos = todos.filter(function(r) { return !vivos[r.id] && r.estado !== 'recibido'; });
+  var conservados = todos.filter(function(r) { return !vivos[r.id] && r.estado === 'recibido'; }).length;
+  if (!huerfanos.length) { showToast('No hay registros huérfanos en ' + periodoKey + '.', 'ok'); return; }
+
+  var ejemplos = huerfanos.slice(0, 5).map(function(r) { return '• ' + (r.fecha || '') + ' ' + (r.descripcion || ''); }).join('\n');
+  if (!confirm('Se eliminarán ' + huerfanos.length + ' registro(s) de recibos de ' + periodoKey
+      + ' que ya no corresponden a ninguna transacción empresarial.\n\n' + ejemplos
+      + (huerfanos.length > 5 ? '\n…y ' + (huerfanos.length - 5) + ' más' : '')
+      + (conservados ? '\n\nSe conservan ' + conservados + ' ya recibido(s).' : '')
+      + '\n\nNo afecta los extractos ni los archivos de Drive. No se puede deshacer. ¿Continuar?')) return;
+
+  try {
+    var ORG_REF = db.collection('org').doc(ORG_ID);
+    for (var i = 0; i < huerfanos.length; i += 400) {
+      var batch = db.batch();
+      huerfanos.slice(i, i + 400).forEach(function(r) {
+        batch.delete(ORG_REF.collection('recibos-tracking').doc(r.id));
+      });
+      await batch.commit();
+    }
+    // Actualizar las listas de los enlaces de portal afectados
+    var emails = {};
+    huerfanos.forEach(function(r) { if (r.emailResponsable) emails[r.emailResponsable] = r.nombreResponsable || ''; });
+    for (var em in emails) { try { await sincronizarPortal(em, emails[em]); } catch (e) { console.warn('Portal no actualizado para', em, e); } }
+    showToast('🧹 ' + huerfanos.length + ' registro(s) huérfano(s) eliminado(s)', 'ok');
+    renderRecibosPage(true);
+  } catch (e) {
+    showToast('Error limpiando: ' + e.message, 'err');
+  }
+}
+
 // Copia al portapapeles el enlace personal de un responsable (y abre la lista de sus pendientes actualizada)
 async function copiarEnlacePortal(email, nombre) {
   try {
@@ -6282,6 +6332,8 @@ async function procesarSubidasPortal() {
         // Solo se aceptan recibos de este enlace y con enlace de Drive; lo rechazado se deja y se avisa en consola
         if (validos.indexOf(id) < 0) { console.warn('Portal: subida de un recibo que no está en la lista del enlace', id); rechazos.push('el recibo ya no está en la lista del enlace'); continue; }
         if (String(u.url || '').indexOf('https://drive.google.com/') !== 0) { console.warn('Portal: URL de Drive inválida para', id, u.url); rechazos.push('enlace de Drive inválido: ' + u.url); continue; }
+        var refTr = ORG_REF.collection('recibos-tracking').doc(id);
+        if (!(await refTr.get()).exists) { console.warn('Portal: el registro ya no existe, se descarta la subida', id); procesados.push(id); continue; }
         var upd = { estado: 'recibido', urlDrive: u.url, archivo: u.nombre || '', recibidoEn: u.fecha || new Date().toISOString(), recibidoVia: 'portal' };
         await ORG_REF.collection('recibos-tracking').doc(id).set(upd, { merge: true });
         if (recibosTracking[id]) Object.assign(recibosTracking[id], upd);
