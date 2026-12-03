@@ -400,6 +400,7 @@
   .tag-empresarial { background: rgba(79,142,247,0.12); color: var(--accent); border: 1px solid rgba(79,142,247,0.25); }
   .tag-personal { background: rgba(168,85,247,0.12); color: var(--purple); border: 1px solid rgba(168,85,247,0.25); }
   .tag-financiero { background: rgba(245,158,11,0.12); color: var(--yellow); border: 1px solid rgba(245,158,11,0.25); }
+  .tag-recibido { background: rgba(16,185,129,0.12); color: var(--green); border: 1px solid rgba(16,185,129,0.3); }
   .tag-pendiente { background: rgba(239,68,68,0.12); color: var(--red); border: 1px solid rgba(239,68,68,0.25); }
   .tag-gerencial { background: rgba(20,184,166,0.12); color: var(--teal); border: 1px solid rgba(20,184,166,0.25); }
 
@@ -6452,9 +6453,11 @@ async function renderRecibosPage(_sinSync) {
     // Crea el seguimiento faltante (p. ej. clasificadas como empresariales después de subir el extracto)
     // y asigna responsables a pendientes; si cambió algo, vuelve a pintar.
     (async function() {
+      var activa = function() { return document.getElementById('page-recibos').classList.contains('active'); };
       var cambiosPortal = await procesarSubidasPortal();
+      if (cambiosPortal && activa()) renderRecibosPage(true);   // refleja lo recibido sin esperar el resto
       var cambiosSync = await triggerRecibosWorkflow();
-      if ((cambiosPortal || cambiosSync) && document.getElementById('page-recibos').classList.contains('active')) renderRecibosPage(true);
+      if (cambiosSync && activa()) renderRecibosPage(true);
     })();
   }
   updateBadgeRecibos();
@@ -6521,7 +6524,7 @@ async function renderRecibosPage(_sinSync) {
   var html = '';
   items.forEach(function(r) {
     var estadoTag = r.estado === 'recibido'
-      ? '<span class="tag tag-empresarial">✓ Recibido</span>'
+      ? '<span class="tag tag-recibido">✓ Recibido</span>'
       : '<span class="tag tag-pendiente">⚠ Pendiente</span>';
 
     var valorStr = r.moneda === 'USD'
