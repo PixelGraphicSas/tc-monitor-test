@@ -6260,7 +6260,7 @@ async function procesarSubidasPortal() {
   try {
     var ORG_REF = db.collection('org').doc(ORG_ID);
     var snap = await ORG_REF.collection('portal').get();
-    var cambios = 0;
+    var cambios = 0, rechazos = [];
     for (var k = 0; k < snap.docs.length; k++) {
       var doc = snap.docs[k], d = doc.data(), sub = d.subidos || {};
       var ids = Object.keys(sub);
@@ -6270,8 +6270,8 @@ async function procesarSubidasPortal() {
       for (var i = 0; i < ids.length; i++) {
         var id = ids[i], u = sub[id] || {};
         // Solo se aceptan recibos de este enlace y con enlace de Drive; lo rechazado se deja y se avisa en consola
-        if (validos.indexOf(id) < 0) { console.warn('Portal: subida de un recibo que no está en la lista del enlace', id); continue; }
-        if (String(u.url || '').indexOf('https://drive.google.com/') !== 0) { console.warn('Portal: URL de Drive inválida para', id, u.url); continue; }
+        if (validos.indexOf(id) < 0) { console.warn('Portal: subida de un recibo que no está en la lista del enlace', id); rechazos.push('el recibo ya no está en la lista del enlace'); continue; }
+        if (String(u.url || '').indexOf('https://drive.google.com/') !== 0) { console.warn('Portal: URL de Drive inválida para', id, u.url); rechazos.push('enlace de Drive inválido: ' + u.url); continue; }
         var upd = { estado: 'recibido', urlDrive: u.url, archivo: u.nombre || '', recibidoEn: u.fecha || new Date().toISOString(), recibidoVia: 'portal' };
         await ORG_REF.collection('recibos-tracking').doc(id).set(upd, { merge: true });
         if (recibosTracking[id]) Object.assign(recibosTracking[id], upd);
@@ -6286,10 +6286,12 @@ async function procesarSubidasPortal() {
         await doc.ref.update({ items: restantes, subidos: limpio });
       }
     }
-    if (cambios) updateBadgeRecibos();
+    if (cambios) { updateBadgeRecibos(); showToast('✓ ' + cambios + ' recibo(s) subido(s) por colaboradores', 'ok'); }
+    if (rechazos.length) showToast('⚠ Subida del portal no procesada: ' + rechazos[0], 'err');
     return cambios;
   } catch (e) {
     console.warn('Error procesando subidas del portal:', e);
+    showToast('⚠ Error leyendo subidas del portal: ' + (e.code || e.message), 'err');
     return 0;
   }
 }
