@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- Autorización: solo usuarios registrados Y activos en org/pixel-tc-monitor/usuarios ----
+    function userDoc() {
+      return get(/databases/$(database)/documents/org/pixel-tc-monitor/usuarios/$(request.auth.uid));
+    }
+    function activo() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/org/pixel-tc-monitor/usuarios/$(request.auth.uid))
+        && userDoc().data.activo == true;
+    }
+    function esAdmin() {
+      return activo() && userDoc().data.rol == 'admin';
+    }
+
+    // ---- PRODUCCIÓN ----
+    match /org/pixel-tc-monitor {
+      allow read, write: if activo();
+    }
+    // Lista de usuarios: cada quien puede leer su propio registro; solo el admin lee/escribe el resto
+    match /org/pixel-tc-monitor/usuarios/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || esAdmin());
+      allow write: if esAdmin();
+    }
+    // Todo lo demás (periods, avatars, asignaciones-recibos, recibos-tracking, recibos-notif-log, ...)
+    match /org/pixel-tc-monitor/{coll}/{rest=**} {
+      allow read, write: if activo() && coll != 'usuarios';
+    }
+
+    // ---- VERSIÓN TEST (datos separados; accede quien esté activo en producción) ----
+    match /org/pixel-tc-monitor-test {
+      allow read, write: if activo();
+    }
+    match /org/pixel-tc-monitor-test/{coll}/{rest=**} {
+      allow read, write: if activo();
+    }
+
+    // Todo lo demás: denegado por defecto
+  }
+}

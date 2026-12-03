@@ -2108,11 +2108,6 @@
       style="width:100%;background:var(--accent);color:#fff;border:none;border-radius:8px;
              padding:12px;font-size:14px;font-family:var(--font-display);font-weight:600;
              cursor:pointer;margin-bottom:8px">Entrar</button>
-    <button onclick="doRegister()"
-      style="width:100%;background:transparent;color:var(--text2);border:1px solid var(--border);
-             border-radius:8px;padding:10px;font-size:13px;font-family:var(--font-body);cursor:pointer">
-      Crear cuenta nueva
-    </button>
   </div>
 </div>
 
@@ -2194,6 +2189,8 @@ const IS_TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
   || /[?&]test=1\b/.test(location.search)
   || /test/i.test(location.pathname);
 const ORG_ID = IS_TEST ? 'pixel-tc-monitor-test' : 'pixel-tc-monitor';
+// La autorización (lista de usuarios activos) siempre se consulta en producción, también desde la versión TEST
+const AUTH_ORG_ID = 'pixel-tc-monitor';
 if (IS_TEST) {
   // localStorage compartido por origen en GitHub Pages: prefijar claves para no pisar producción
   (function() {
@@ -5591,7 +5588,7 @@ auth.onAuthStateChanged(async (user) => {
     // Load data from Firebase
     const loaded = await loadFromFirebase(user.uid);
     try {
-      var userDoc = await db.collection('org').doc(ORG_ID).collection('usuarios').doc(user.uid).get();
+      var userDoc = await db.collection('org').doc(AUTH_ORG_ID).collection('usuarios').doc(user.uid).get();
       if (userDoc.exists && userDoc.data().activo === false) {
         await auth.signOut();
         var errEl = document.getElementById('auth-error');
@@ -5601,15 +5598,13 @@ auth.onAuthStateChanged(async (user) => {
         return;
       }
       if (!userDoc.exists) {
-        await db.collection('org').doc(ORG_ID).collection('usuarios').doc(user.uid).set({
-          uid: user.uid,
-          nombre: user.displayName || user.email.split('@')[0],
-          email: user.email,
-          rol: 'admin',
-          activo: true,
-          creadoEn: firebase.firestore.FieldValue.serverTimestamp(),
-          creadoPor: 'auto-registro'
-        });
+        // Ya no se auto-registra: solo un administrador puede dar acceso (Configuración → Usuarios)
+        await auth.signOut();
+        var errEl2 = document.getElementById('auth-error');
+        if (errEl2) { errEl2.textContent = 'Tu cuenta no tiene acceso autorizado. Pídele al administrador que te registre.'; errEl2.style.display = 'block'; }
+        document.getElementById('auth-overlay').style.display = 'flex';
+        document.querySelector('.app').style.display = 'none';
+        return;
       }
     } catch(eAuth) { console.warn('User status check error:', eAuth); }
     if (!loaded) {
