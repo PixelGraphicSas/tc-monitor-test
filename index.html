@@ -6231,6 +6231,8 @@ async function enviarCorreoRecibos(to, subject, text, html) {
 }
 
 function _armarAvisoAsignacion(nombre, items) {
+  var clave = function(f) { var p = String(f || '').split('/'); return p.length === 3 ? p[2] + p[1] + p[0] : String(f || ''); };
+  items = items.slice().sort(function(a, b) { return clave(a.fecha).localeCompare(clave(b.fecha)); });
   var portalUrl = (config.params.recibosPortalUrl || '').trim();
   var valorTxt = function(r) { return r.moneda === 'USD' ? 'US$' + (parseFloat(r.valor) || 0).toFixed(2) : fmtCOP(r.valor); };
   var asunto = 'Tienes ' + items.length + ' recibo' + (items.length > 1 ? 's' : '') + ' por subir — TC Pixel Graphic';
@@ -6239,7 +6241,7 @@ function _armarAvisoAsignacion(nombre, items) {
       + (r.tarjetaNum ? ' (tarjeta ****' + String(r.tarjetaNum).slice(-4) + ')' : '');
   });
   var text = 'Hola ' + nombre + ',\n\n'
-    + 'Se te asignó' + (items.length > 1 ? 'ron' : '') + ' ' + items.length + ' gasto' + (items.length > 1 ? 's' : '')
+    + (items.length > 1 ? 'Se te asignaron ' : 'Se te asignó ') + items.length + ' gasto' + (items.length > 1 ? 's' : '')
     + ' de la tarjeta de crédito de la empresa. Necesitamos el recibo o factura (PDF) de cada uno:\n\n'
     + lineas.join('\n') + '\n\n'
     + (portalUrl ? 'Súbelos aquí:\n' + portalUrl + '\n\n' : '')
@@ -6251,7 +6253,7 @@ function _armarAvisoAsignacion(nombre, items) {
   }).join('');
   var html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">'
     + '<p>Hola ' + _esc(nombre) + ',</p>'
-    + '<p>Se te asignó' + (items.length > 1 ? 'ron' : '') + ' <b>' + items.length + '</b> gasto' + (items.length > 1 ? 's' : '')
+    + '<p>' + (items.length > 1 ? 'Se te asignaron' : 'Se te asignó') + ' <b>' + items.length + '</b> gasto' + (items.length > 1 ? 's' : '')
     + ' de la tarjeta de crédito de la empresa. Necesitamos el <b>recibo o factura (PDF)</b> de cada uno:</p>'
     + '<table style="border-collapse:collapse;font-size:13px"><tr style="background:#f3f4f6"><th style="padding:4px 10px;text-align:left">Fecha</th><th style="padding:4px 10px;text-align:left">Descripción</th><th style="padding:4px 10px;text-align:right">Valor</th></tr>' + filas + '</table>'
     + (portalUrl ? '<p style="margin-top:18px"><a href="' + _esc(portalUrl) + '" style="background:#3b82f6;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">Subir mis recibos</a></p>' : '')
