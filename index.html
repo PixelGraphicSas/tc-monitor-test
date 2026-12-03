@@ -6530,12 +6530,20 @@ function _armarAvisoAsignacion(nombre, items, portalUrl) {
 }
 
 // Envía un correo por responsable con sus recibos pendientes aún no avisados.
+// Recibos que se están avisando en este momento: evita que dos disparos simultáneos manden el mismo correo dos veces
+var _avisandoIds = {};
 async function notificarAsignaciones(soloEmail, auto) {
   var pend = Object.values(recibosTracking).filter(function(r) {
-    return r.estado === 'pendiente' && r.emailResponsable && !r.avisadoEn
+    return r.estado === 'pendiente' && r.emailResponsable && !r.avisadoEn && !_avisandoIds[r.id]
       && (!soloEmail || r.emailResponsable === soloEmail);
   });
   if (!pend.length) { if (!auto) showToast('No hay recibos asignados pendientes de avisar.', 'info'); return; }
+  pend.forEach(function(r) { _avisandoIds[r.id] = true; });   // reserva inmediata (antes de cualquier espera)
+  try { await _notificarAsignacionesInt(pend, soloEmail, auto); }
+  finally { pend.forEach(function(r) { delete _avisandoIds[r.id]; }); }
+}
+
+async function _notificarAsignacionesInt(pend, soloEmail, auto) {
 
   // Primera activación del aviso automático: evita un envío masivo sorpresa de recibos ya asignados antes
   if (auto && !config.params.recibosAvisoAutoDesde) {
