@@ -6255,17 +6255,25 @@ async function procesarSubidasPortal() {
       var ids = Object.keys(sub);
       if (!ids.length) continue;
       var validos = (d.items || []).map(function(i) { return i.id; });
+      var procesados = [];
       for (var i = 0; i < ids.length; i++) {
         var id = ids[i], u = sub[id] || {};
-        // Solo se aceptan recibos de este enlace y con enlace de Drive
-        if (validos.indexOf(id) < 0 || String(u.url || '').indexOf('https://drive.google.com/') !== 0) continue;
+        // Solo se aceptan recibos de este enlace y con enlace de Drive; lo rechazado se deja y se avisa en consola
+        if (validos.indexOf(id) < 0) { console.warn('Portal: subida de un recibo que no está en la lista del enlace', id); continue; }
+        if (String(u.url || '').indexOf('https://drive.google.com/') !== 0) { console.warn('Portal: URL de Drive inválida para', id, u.url); continue; }
         var upd = { estado: 'recibido', urlDrive: u.url, archivo: u.nombre || '', recibidoEn: u.fecha || new Date().toISOString(), recibidoVia: 'portal' };
         await ORG_REF.collection('recibos-tracking').doc(id).set(upd, { merge: true });
         if (recibosTracking[id]) Object.assign(recibosTracking[id], upd);
+        procesados.push(id);
         cambios++;
       }
-      var restantes = (d.items || []).filter(function(i) { return !(i.id in sub); });
-      await doc.ref.update({ items: restantes, subidos: {} });
+      if (procesados.length) {
+        // Quitar solo lo procesado: los recibos ya recibidos salen de la lista y de "subidos"
+        var restantes = (d.items || []).filter(function(it) { return procesados.indexOf(it.id) < 0; });
+        var limpio = {};
+        ids.forEach(function(k) { if (procesados.indexOf(k) < 0) limpio[k] = sub[k]; });
+        await doc.ref.update({ items: restantes, subidos: limpio });
+      }
     }
     if (cambios) updateBadgeRecibos();
     return cambios;
