@@ -6042,8 +6042,23 @@ async function triggerRecibosWorkflow(extractos) {
       var txId = tx.id || (tx.fecha + '_' + tx.descripcion).replace(/\s+/g, '_').substring(0, 60);
       var trackKey = periodoKey + '_' + txId;
 
-      // Si ya existe tracking, no crear de nuevo
-      if (recibosTracking[trackKey]) continue;
+      // Si ya existe tracking: no crear de nuevo, pero asignar responsable si quedó sin uno
+      var existente = recibosTracking[trackKey];
+      if (existente) {
+        if (!existente.emailResponsable && existente.estado === 'pendiente') {
+          var asigNueva = buscarAsignacion(tx.descripcion, tx.fecha);
+          if (asigNueva) {
+            var upd = {
+              emailResponsable: asigNueva.emailResponsable,
+              nombreResponsable: asigNueva.nombreResponsable || '',
+              notificadoEn: ahora
+            };
+            await ORG_REF.collection('recibos-tracking').doc(trackKey).set(upd, { merge: true });
+            Object.assign(existente, upd);
+          }
+        }
+        continue;
+      }
 
       var asignacion = buscarAsignacion(tx.descripcion, tx.fecha);
 
