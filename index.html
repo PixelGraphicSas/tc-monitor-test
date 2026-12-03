@@ -6185,7 +6185,7 @@ async function enviarRecordatoriosRecibos() {
     Object.values(recibosTracking).forEach(function(r) { if (r.estado === 'pendiente' && r.emailResponsable) emails[r.emailResponsable] = r.nombreResponsable || ''; });
     for (var em in emails) { await sincronizarPortal(em, emails[em]); }
     var resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ token: tk, action: 'recordar' }) });
+      body: JSON.stringify({ token: tk, action: 'recordar', org: ORG_ID }) });
     var data = await resp.json();
     if (!data.ok) throw new Error(data.error || 'Error del script');
     await db.collection('org').doc(ORG_ID).collection('recibos-notif-log').add({
