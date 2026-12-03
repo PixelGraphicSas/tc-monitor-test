@@ -1826,12 +1826,19 @@
           </div>
           <input type="email" id="recibos-email-remitente" class="settings-input" placeholder="contabilidad@pixel-g.com" style="width:260px">
         </div>
-        <div class="settings-row">
+        <div class="settings-row" style="flex-direction:column;align-items:stretch;gap:10px">
           <div class="settings-row-info">
             <strong>Recordatorios autom&#225;ticos</strong>
-            <span>Se env&#237;an de lunes a viernes a las 9:00 y 12:00 (hora Colombia) hasta que el colaborador suba todos sus recibos. Se programan en el script de Google.</span>
+            <span>Cada recordatorio se env&#237;a a quien tenga recibos pendientes; a quien no deba nada no le llega. Se detienen solos cuando suben todo. Recuerda pulsar &laquo;Guardar cambios&raquo; al final.</span>
           </div>
-          <input type="number" id="recibos-dias-recordatorio" class="settings-input" value="7" min="1" max="30" style="display:none">
+          <div id="recordatorios-config"></div>
+          <button class="btn btn-ghost btn-sm" style="align-self:flex-start" onclick="agregarRecordatorio()">+ Agregar recordatorio</button>
+          <div class="settings-row-info" style="margin-top:6px">
+            <strong style="font-size:13px">D&#237;as festivos (no se env&#237;a nada)</strong>
+            <span>Una fecha por l&#237;nea, formato AAAA-MM-DD</span>
+          </div>
+          <textarea id="recibos-festivos" class="settings-input" rows="3" style="width:100%;font-family:var(--font-mono);font-size:12px" placeholder="2026-12-25"></textarea>
+          <input type="number" id="recibos-dias-recordatorio" class="settings-input" value="7" style="display:none">
         </div>
         <div class="settings-row">
           <div class="settings-row-info">
@@ -4136,6 +4143,7 @@ function saveConfig() {
   if (suEl) config.params.recibosScriptUrl = suEl.value.trim();
   if (stEl) config.params.recibosScriptToken = stEl.value.trim();
   if (epEl) config.params.recibosEmailPruebas = epEl.value.trim();
+  guardarYEnviarAgenda();   // actualiza config.params y programa los recordatorios en el script
   // Save category edits inline (already mutating config.categorias directly)
   saveConfigData();
   showToast('Configuración guardada', 'ok');
@@ -6501,6 +6509,73 @@ async function guardarAsignacionDesdeRecibos() {
   }
 }
 
+// ----- Recordatorios automáticos: configuración en la app -----
+var DIAS_REC = [[1, 'L'], [2, 'M'], [3, 'X'], [4, 'J'], [5, 'V'], [6, 'S'], [7, 'D']];
+var _recs = [];
+
+function _recDefecto() {
+  return [{ hora: '09:00', dias: [1, 2, 3, 4, 5], activo: true }, { hora: '12:00', dias: [1, 2, 3, 4, 5], activo: true }];
+}
+
+function cargarRecordatoriosConfig() {
+  var guardados = config.params.recibosRecordatorios;
+  _recs = JSON.parse(JSON.stringify(Array.isArray(guardados) ? guardados : _recDefecto()));
+  var fEl = document.getElementById('recibos-festivos');
+  if (fEl) fEl.value = (config.params.recibosFestivos || []).join('\n');
+  renderRecordatoriosConfig();
+}
+
+function renderRecordatoriosConfig() {
+  var cont = document.getElementById('recordatorios-config');
+  if (!cont) return;
+  if (!_recs.length) { cont.innerHTML = '<div style="font-size:12px;color:var(--text3)">Sin recordatorios: no se enviará nada automático.</div>'; return; }
+  var horas = '';
+  for (var h = 6; h <= 20; h++) { ['00', '30'].forEach(function(m) { horas += '<option value="' + ('0' + h).slice(-2) + ':' + m + '">' + ('0' + h).slice(-2) + ':' + m + '</option>'; }); }
+  var html = '';
+  _recs.forEach(function(r, i) {
+    var chips = DIAS_REC.map(function(d) {
+      var on = (r.dias || []).indexOf(d[0]) >= 0;
+      return '<button type="button" onclick="toggleDiaRec(' + i + ',' + d[0] + ')" style="width:28px;height:28px;border-radius:50%;border:1px solid var(--border);cursor:pointer;font-size:11px;'
+        + (on ? 'background:var(--accent);color:#fff;border-color:var(--accent)' : 'background:transparent;color:var(--text2)') + '">' + d[1] + '</button>';
+    }).join('');
+    html += '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--border);' + (r.activo === false ? 'opacity:.5' : '') + '">'
+      + '<label style="font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" ' + (r.activo !== false ? 'checked' : '') + ' onchange="_recs[' + i + '].activo=this.checked;renderRecordatoriosConfig()"> Activo</label>'
+      + '<select class="settings-input" style="width:90px" onchange="_recs[' + i + '].hora=this.value">' + horas.replace('value="' + r.hora + '"', 'value="' + r.hora + '" selected') + '</select>'
+      + '<div style="display:flex;gap:4px">' + chips + '</div>'
+      + '<button class="btn btn-ghost btn-sm" style="color:var(--red);margin-left:auto" onclick="eliminarRecordatorio(' + i + ')">&#128465;</button>'
+      + '</div>';
+  });
+  cont.innerHTML = html;
+}
+
+function agregarRecordatorio() { _recs.push({ hora: '15:00', dias: [1, 2, 3, 4, 5], activo: true }); renderRecordatoriosConfig(); }
+function eliminarRecordatorio(i) { _recs.splice(i, 1); renderRecordatoriosConfig(); }
+function toggleDiaRec(i, d) {
+  var dias = _recs[i].dias || (_recs[i].dias = []);
+  var k = dias.indexOf(d);
+  if (k >= 0) dias.splice(k, 1); else dias.push(d);
+  renderRecordatoriosConfig();
+}
+
+// Guarda la agenda en la configuración y se la envía al script de Google, que es quien envía los correos
+async function guardarYEnviarAgenda() {
+  var fEl = document.getElementById('recibos-festivos');
+  var festivos = fEl ? fEl.value.split(/[\s,;]+/).map(function(x) { return x.trim(); }).filter(function(x) { return /^\d{4}-\d{2}-\d{2}$/.test(x); }) : (config.params.recibosFestivos || []);
+  config.params.recibosRecordatorios = JSON.parse(JSON.stringify(_recs));
+  config.params.recibosFestivos = festivos;
+  var url = (config.params.recibosScriptUrl || '').trim(), tk = (config.params.recibosScriptToken || '').trim();
+  if (!url || !tk) return;
+  try {
+    var resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token: tk, action: 'agenda', org: ORG_ID, recordatorios: _recs, festivos: festivos }) });
+    var data = await resp.json();
+    if (!data.ok) throw new Error(data.error || 'error');
+    showToast('✓ Recordatorios programados (' + _recs.filter(function(r) { return r.activo !== false; }).length + ' activos)', 'ok');
+  } catch (e) {
+    showToast('⚠ No se pudo enviar la agenda al script: ' + e.message, 'err');
+  }
+}
+
 // ----- Configuracion: Render asignaciones -----
 function _renderAsignacionesTable() {
   var container = document.getElementById('asignaciones-recibos-list');
@@ -6547,6 +6622,7 @@ async function renderAsignacionesConfig() {
   var prRow = document.getElementById('recibos-pruebas-row');
   if (prRow && IS_TEST) prRow.style.display = '';
 
+  cargarRecordatoriosConfig();
   await cargarAsignaciones();
   _renderAsignacionesTable();
 }

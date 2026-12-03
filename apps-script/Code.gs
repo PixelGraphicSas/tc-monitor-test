@@ -6,16 +6,18 @@
  *  2. Ejecuta UNA VEZ la función  instalarRecordatorios  (pedirá permisos nuevos: acéptalos).
  *  3. Implementar → Administrar implementaciones → ✏ → Versión: "Nueva versión" → Implementar.
  *
- * Recordatorios: lunes a viernes a las 9:00 y 12:00 (hora Colombia), hasta que el colaborador suba todo.
+ * Recordatorios: se configuran DENTRO DE LA APP (Configuración → Recordatorios automáticos).
+ * Este script revisa cada 30 minutos si toca enviar alguno, y se detiene solo cuando el colaborador sube todo.
  */
 const TOKEN = 'CAMBIAR_POR_UN_SECRETO_LARGO';
 const DOMINIO_PERMITIDO = '@pixel-g.com';   // solo se envían correos a este dominio
 const PROJECT_ID = 'tc-monitor-pixel';      // proyecto de Firebase
 const ORGS_VALIDAS = ['pixel-tc-monitor', 'pixel-tc-monitor-test'];
 const ZONA = 'America/Bogota';
-const HORAS_RECORDATORIO = [9, 12];
-// Festivos en los que NO se envían recordatorios (AAAA-MM-DD). Mantenla al día.
-const FESTIVOS = ['2026-12-08', '2026-12-25', '2027-01-01', '2027-01-11'];
+// Agenda por defecto si la app aún no ha enviado la suya: lunes a viernes 9:00 y 12:00
+const AGENDA_DEFECTO = { recordatorios: [
+  { hora: '09:00', dias: [1, 2, 3, 4, 5], activo: true },
+  { hora: '12:00', dias: [1, 2, 3, 4, 5], activo: true } ], festivos: [] };
 const MAX_BASE64 = 14 * 1024 * 1024;        // ~10 MB de archivo
 const MIMES = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 
@@ -38,7 +40,11 @@ function doPost(e) {
       return salida({ ok: true });
     }
     if (d.action === 'registrar') return salida(registrarPortal(d));
-    if (d.action === 'recordar') return salida({ ok: true, enviados: enviarRecordatorios(true) });
+    if (d.action === 'agenda') return salida(guardarAgenda(d));
+    if (d.action === 'recordar') {
+      if (ORGS_VALIDAS.indexOf(String(d.org)) < 0) return salida({ ok: false, error: 'org' });
+      return salida({ ok: true, enviados: enviarRecordatorios(d.org) });
+    }
     return salida({ ok: false, error: 'accion desconocida' });
   } catch (err) {
     return salida({ ok: false, error: String(err) });
@@ -65,20 +71,60 @@ function registrarPortal(d) {
   return { ok: true };
 }
 
-/* ---------- Recordatorios programados ---------- */
-function enviarRecordatorios(forzar) {
-  const hoy = new Date();
-  if (!forzar) {
-    const diaSemana = Number(Utilities.formatDate(hoy, ZONA, 'u'));   // 1 = lunes … 7 = domingo
-    if (diaSemana > 5) return 0;
-    if (FESTIVOS.indexOf(Utilities.formatDate(hoy, ZONA, 'yyyy-MM-dd')) >= 0) return 0;
-  }
+/* ---------- Recordatorios programados (agenda definida en la app) ---------- */
+function guardarAgenda(d) {
+  if (ORGS_VALIDAS.indexOf(String(d.org)) < 0) return { ok: false, error: 'org' };
+  const recs = (Array.isArray(d.recordatorios) ? d.recordatorios : []).slice(0, 12).map(function (r) {
+    return { hora: normHora(r.hora), dias: (Array.isArray(r.dias) ? r.dias : []).map(Number).filter(function (x) { return x >= 1 && x <= 7; }), activo: r.activo !== false };
+  });
+  const fest = (Array.isArray(d.festivos) ? d.festivos : []).map(String).filter(function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(x); }).slice(0, 400);
+  PropertiesService.getScriptProperties().setProperty('agenda_' + d.org, JSON.stringify({ recordatorios: recs, festivos: fest }));
+  return { ok: true };
+}
+
+function normHora(h) {            // "HH:MM" -> "HH:00" o "HH:30"
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(h || ''));
+  if (!m) return '09:00';
+  return ('0' + Math.min(23, Number(m[1]))).slice(-2) + ':' + (Number(m[2]) < 30 ? '00' : '30');
+}
+
+function leerAgenda(org) {
+  const raw = PropertiesService.getScriptProperties().getProperty('agenda_' + org);
+  return raw ? JSON.parse(raw) : AGENDA_DEFECTO;
+}
+
+// Se ejecuta cada 30 minutos: envía los recordatorios cuya hora y día coinciden
+function recordatoriosProgramados() {
+  const ahora = new Date();
+  const diaSemana = Number(Utilities.formatDate(ahora, ZONA, 'u'));     // 1 = lunes … 7 = domingo
+  const hoy = Utilities.formatDate(ahora, ZONA, 'yyyy-MM-dd');
+  const hh = Utilities.formatDate(ahora, ZONA, 'HH');
+  const mm = Number(Utilities.formatDate(ahora, ZONA, 'mm'));
+  const franja = hh + ':' + (mm < 30 ? '00' : '30');
+  const props = PropertiesService.getScriptProperties();
+  ORGS_VALIDAS.forEach(function (org) {
+    const ag = leerAgenda(org);
+    if ((ag.festivos || []).indexOf(hoy) >= 0) return;
+    const toca = (ag.recordatorios || []).some(function (r) {
+      return r.activo !== false && normHora(r.hora) === franja && (r.dias || []).indexOf(diaSemana) >= 0;
+    });
+    if (!toca) return;
+    const clave = 'ult_' + org + '_' + franja;
+    if (props.getProperty(clave) === hoy) return;                        // ya se envió en esta franja hoy
+    props.setProperty(clave, hoy);
+    enviarRecordatorios(org);
+  });
+}
+
+// Envía ya un recordatorio a quien tenga recibos pendientes (solo los portales de esa org)
+function enviarRecordatorios(orgFiltro) {
   const todas = PropertiesService.getScriptProperties().getProperties();
   let enviados = 0;
   Object.keys(todas).forEach(function (k) {
     if (k.indexOf('p_') !== 0) return;
     try {
       const reg = JSON.parse(todas[k]);
+      if (orgFiltro && reg.org !== orgFiltro) return;
       const tk = k.slice(2);
       const pend = pendientesDe(reg.org, tk);
       if (!pend.length) return;
@@ -128,16 +174,13 @@ function armarRecordatorio(nombre, items, enlace) {
   return { asunto: asunto, text: text, html: html };
 }
 
-// Se ejecuta a mano UNA VEZ: crea los disparadores diarios (9:00 y 12:00, hora Colombia)
+// Se ejecuta a mano UNA VEZ: crea el disparador que revisa la agenda cada 30 minutos
 function instalarRecordatorios() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'recordatoriosProgramados') ScriptApp.deleteTrigger(t);
   });
-  HORAS_RECORDATORIO.forEach(function (h) {
-    ScriptApp.newTrigger('recordatoriosProgramados').timeBased().everyDays(1).atHour(h).nearMinute(0).inTimezone(ZONA).create();
-  });
+  ScriptApp.newTrigger('recordatoriosProgramados').timeBased().everyMinutes(30).create();
 }
-function recordatoriosProgramados() { enviarRecordatorios(false); }
 
 /* ---------- Subida de recibos desde el portal ---------- */
 function subirRecibo(d) {
