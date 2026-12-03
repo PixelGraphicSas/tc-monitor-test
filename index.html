@@ -6537,6 +6537,22 @@ async function notificarAsignaciones(soloEmail, auto) {
   });
   if (!pend.length) { if (!auto) showToast('No hay recibos asignados pendientes de avisar.', 'info'); return; }
 
+  // Primera activación del aviso automático: evita un envío masivo sorpresa de recibos ya asignados antes
+  if (auto && !config.params.recibosAvisoAutoDesde) {
+    config.params.recibosAvisoAutoDesde = new Date().toISOString();
+    saveConfigData();
+    if (!IS_TEST && !confirm('Se activó el aviso automático por correo.\n\nHay ' + pend.length + ' recibo(s) ya asignado(s) que nunca se han avisado.\n\n'
+        + 'Aceptar = enviar ahora el aviso a esas personas.\nCancelar = marcarlos como ya avisados (solo se avisarán las asignaciones nuevas).')) {
+      var _ahora0 = new Date().toISOString(), _ref0 = db.collection('org').doc(ORG_ID).collection('recibos-tracking');
+      for (var q = 0; q < pend.length; q++) {
+        await _ref0.doc(pend[q].id).set({ avisadoEn: _ahora0, notificadoEn: _ahora0 }, { merge: true });
+        pend[q].avisadoEn = _ahora0; pend[q].notificadoEn = _ahora0;
+      }
+      showToast('✓ ' + pend.length + ' recibo(s) marcados como ya avisados', 'ok');
+      return;
+    }
+  }
+
   var porEmail = {};
   pend.forEach(function(r) {
     (porEmail[r.emailResponsable] = porEmail[r.emailResponsable] || { nombre: r.nombreResponsable, items: [] }).items.push(r);
