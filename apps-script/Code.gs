@@ -64,12 +64,13 @@ function enviarBuzon(d) {
   const tipo = String(d.tipo || 'Sugerencia').slice(0, 30);
   const nombre = String(d.nombre || '').slice(0, 80), email = String(d.email || '').slice(0, 120);
   const esTest = String(d.org) !== 'pixel-tc-monitor';
-  const asunto = (esTest ? '[TEST] ' : '') + 'TC Monitor · ' + tipo + ' de ' + (nombre || email || 'un usuario');
+  const sinTilde = function (t) { return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };   // asunto y remitente solo ASCII: algunos clientes de correo los muestran mal
+  const asunto = (esTest ? '[TEST] ' : '') + 'TC Monitor - ' + sinTilde(tipo) + ' de ' + sinTilde(nombre || email || 'un usuario');
   const text = tipo + ' enviada desde TC Monitor v' + String(d.version || '') + '\n\nDe: ' + nombre + ' <' + email + '>\n\n' + msg;
   const html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222"><p><b>' + esc(tipo) + '</b> enviada desde TC Monitor v' + esc(String(d.version || '')) + '</p>'
     + '<p>De: ' + esc(nombre) + ' &lt;' + esc(email) + '&gt;</p><div style="border-left:3px solid #3b82f6;padding:6px 14px;background:#f8fafc;white-space:pre-wrap">' + esc(msg) + '</div>'
     + '<p style="color:#888;font-size:12px">Puedes responder directamente a este correo.</p></div>';
-  const opts = { htmlBody: html, name: 'Buzón TC Monitor' };
+  const opts = { htmlBody: html, name: 'Buzon TC Monitor' };
   if (email.indexOf('@') > 0) opts.replyTo = email;
   GmailApp.sendEmail(BUZON_DESTINO, asunto, text, opts);
   return { ok: true };
