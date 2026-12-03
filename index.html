@@ -1383,7 +1383,7 @@
       </div>
 
       <!-- MIEMBRO CARDS -->
-      <div id="tarjeta-cards" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px"></div>
+      <div id="tarjeta-cards" class="member-cards-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:14px"></div>
 
       <!-- KPI TICKER BAR -->
       <div class="kpi-ticker">
@@ -3662,6 +3662,8 @@ function renderDashboard() {
 
   // Per-miembro KPIs — COP | USD | Equiv
   const cardWrap = document.getElementById('tarjeta-cards');
+  // Las tarjetas ocupan todo el ancho: 1 a 4 columnas según cuántas haya
+  cardWrap.style.gridTemplateColumns = 'repeat(' + Math.min(4, Math.max(1, getMiembrosList().length)) + ', minmax(0, 1fr))';
   cardWrap.innerHTML = getMiembrosList().map(m => {
     const nums = getNums(m);
     // Only count actual spending — exclude financial charges (GMF, cuota de manejo, intereses)
@@ -3704,7 +3706,7 @@ function renderDashboard() {
         ${hasAny ? `
         <div style="padding-left:14px;border-left:1px solid var(--border);margin-left:auto">
           <div style="font-family:var(--font-mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--text3);margin-bottom:3px">Total</div>
-          <div style="font-family:var(--font-display);font-size:18px;font-weight:700;color:#22c55e;text-shadow:0 0 20px rgba(34,197,94,.35)">
+          <div style="font-family:var(--font-display);font-size:18px;font-weight:700;color:var(--green)">
             ${fmtCOP(mTotal)}
           </div>
           <div style="font-family:var(--font-mono);font-size:10px;color:var(--text3);margin-top:2px">
