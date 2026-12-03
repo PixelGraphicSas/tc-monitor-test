@@ -2549,6 +2549,7 @@ function changePeriod(dir) {
   if (activePeriod.month < 1) { activePeriod.month = 12; activePeriod.year--; }
   document.getElementById('period-text').textContent = MONTHS_ES[activePeriod.month - 1] + ' ' + activePeriod.year;
   renderActivePage();
+  if (typeof refrescarBadgeRecibos === 'function') refrescarBadgeRecibos();
 }
 
 function renderActivePage() {
@@ -5597,6 +5598,7 @@ auth.onAuthStateChanged(async (user) => {
     autoDetectPeriod();
     renderCarga();
     updateBadge();
+    refrescarBadgeRecibos();
     initPinScreen();
     // Show logout button in sidebar
     const logoutBtn = document.getElementById('sidebar-logout');
@@ -6658,13 +6660,10 @@ if (_origRenderConfig) {
   };
 }
 
-// Badge de pendientes en el menú desde que se inicia sesión
-auth.onAuthStateChanged(function(u) {
-  if (!u) return;
-  setTimeout(function() {
-    cargarRecibosTracking(getPeriodKey()).then(updateBadgeRecibos).catch(function() {});
-  }, 2500);
-});
+// Contador de pendientes en el menú: se llama al cargar los datos y al cambiar de período
+function refrescarBadgeRecibos() {
+  cargarRecibosTracking(getPeriodKey()).then(updateBadgeRecibos).catch(function() {});
+}
 
 // Cargar asignaciones al inicio (después de loadFromFirebase)
 document.addEventListener('DOMContentLoaded', function() {
