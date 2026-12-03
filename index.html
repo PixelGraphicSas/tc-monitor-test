@@ -1839,6 +1839,27 @@
           </div>
           <input type="text" id="recibos-portal-url" class="settings-input" placeholder="https://pixelgraphicsas.github.io/tc-portal" style="width:320px">
         </div>
+        <div class="settings-row">
+          <div class="settings-row-info">
+            <strong>URL del Apps Script (env&#237;o de correos)</strong>
+            <span>Direcci&#243;n /exec de la aplicaci&#243;n web de Google Apps Script que env&#237;a los avisos</span>
+          </div>
+          <input type="text" id="recibos-script-url" class="settings-input" placeholder="https://script.google.com/macros/s/.../exec" style="width:320px">
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-info">
+            <strong>Token del Apps Script</strong>
+            <span>El mismo secreto definido en el script</span>
+          </div>
+          <input type="password" id="recibos-script-token" class="settings-input" autocomplete="off" style="width:320px">
+        </div>
+        <div class="settings-row" id="recibos-pruebas-row" style="display:none">
+          <div class="settings-row-info">
+            <strong>Email de pruebas (solo versi&#243;n TEST)</strong>
+            <span>En la versi&#243;n de prueba todos los avisos se env&#237;an aqu&#237;, nunca a los colaboradores reales</span>
+          </div>
+          <input type="email" id="recibos-email-pruebas" class="settings-input" placeholder="tu@pixel-g.com" style="width:260px">
+        </div>
       </div>
     </section>
 
@@ -1854,6 +1875,7 @@
           <span id="recibos-periodo-label" style="font-family:var(--font-mono);font-size:11px;color:var(--text3)"></span>
           <button class="btn btn-ghost btn-sm" onclick="abrirAsignarRecibo('')">+ Agregar asignaci&#243;n</button>
           <button class="btn btn-ghost btn-sm" onclick="exportRecibosExcel()">&#8595; Exportar</button>
+          <button class="btn btn-ghost btn-sm" id="btn-avisar-asignados" onclick="notificarAsignaciones()">&#9993; Avisar asignados</button>
           <button class="btn btn-primary btn-sm" onclick="enviarRecordatoriosRecibos()">&#9993; Reenviar recordatorios</button>
         </div>
       </div>
@@ -4111,6 +4133,10 @@ function saveConfig() {
   if (emailRemEl) config.params.recibosEmailRemitente = emailRemEl.value.trim();
   if (diasEl) config.params.recibosDiasRecordatorio = parseInt(diasEl.value) || 7;
   if (portalEl) config.params.recibosPortalUrl = portalEl.value.trim();
+  var suEl = document.getElementById('recibos-script-url'), stEl = document.getElementById('recibos-script-token'), epEl = document.getElementById('recibos-email-pruebas');
+  if (suEl) config.params.recibosScriptUrl = suEl.value.trim();
+  if (stEl) config.params.recibosScriptToken = stEl.value.trim();
+  if (epEl) config.params.recibosEmailPruebas = epEl.value.trim();
   // Save category edits inline (already mutating config.categorias directly)
   saveConfigData();
   showToast('Configuración guardada', 'ok');
@@ -6188,6 +6214,100 @@ async function enviarRecordatoriosRecibos() {
   renderRecibosPage();
 }
 
+// ----- Envío real de correos (vía Google Apps Script) -----
+async function enviarCorreoRecibos(to, subject, text, html) {
+  var url = (config.params.recibosScriptUrl || '').trim();
+  var token = (config.params.recibosScriptToken || '').trim();
+  if (!url || !token) throw new Error('Falta configurar la URL y el token del Apps Script (Configuración).');
+  if (IS_TEST) {
+    var prueba = (config.params.recibosEmailPruebas || '').trim();
+    if (!prueba) throw new Error('Versión TEST: define el "Email de pruebas" en Configuración.');
+    subject = '[TEST → ' + to + '] ' + subject;
+    to = prueba;
+  }
+  // text/plain evita el preflight CORS de Apps Script
+  var resp = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ token: token, action: 'notify', to: to, subject: subject, text: text, html: html })
+  });
+  var data = await resp.json();
+  if (!data.ok) throw new Error(data.error || 'Error desconocido del Apps Script');
+}
+
+function _armarAvisoAsignacion(nombre, items) {
+  var portalUrl = (config.params.recibosPortalUrl || '').trim();
+  var valorTxt = function(r) { return r.moneda === 'USD' ? 'US$' + (parseFloat(r.valor) || 0).toFixed(2) : fmtCOP(r.valor); };
+  var asunto = 'Tienes ' + items.length + ' recibo' + (items.length > 1 ? 's' : '') + ' por subir — TC Pixel Graphic';
+  var lineas = items.map(function(r) {
+    return '• ' + (r.fecha || '') + ' — ' + (r.descripcion || '') + ' — ' + valorTxt(r)
+      + (r.tarjetaNum ? ' (tarjeta ****' + String(r.tarjetaNum).slice(-4) + ')' : '');
+  });
+  var text = 'Hola ' + nombre + ',\n\n'
+    + 'Se te asignó' + (items.length > 1 ? 'ron' : '') + ' ' + items.length + ' gasto' + (items.length > 1 ? 's' : '')
+    + ' de la tarjeta de crédito de la empresa. Necesitamos el recibo o factura (PDF) de cada uno:\n\n'
+    + lineas.join('\n') + '\n\n'
+    + (portalUrl ? 'Súbelos aquí:\n' + portalUrl + '\n\n' : '')
+    + 'Si algún gasto no es tuyo, responde este correo para corregir la asignación.\n\nContabilidad Pixel Graphic';
+  var filas = items.map(function(r) {
+    return '<tr><td style="padding:4px 10px;border-bottom:1px solid #eee">' + _esc(r.fecha) + '</td>'
+      + '<td style="padding:4px 10px;border-bottom:1px solid #eee">' + _esc(r.descripcion) + '</td>'
+      + '<td style="padding:4px 10px;border-bottom:1px solid #eee;text-align:right">' + _esc(valorTxt(r)) + '</td></tr>';
+  }).join('');
+  var html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">'
+    + '<p>Hola ' + _esc(nombre) + ',</p>'
+    + '<p>Se te asignó' + (items.length > 1 ? 'ron' : '') + ' <b>' + items.length + '</b> gasto' + (items.length > 1 ? 's' : '')
+    + ' de la tarjeta de crédito de la empresa. Necesitamos el <b>recibo o factura (PDF)</b> de cada uno:</p>'
+    + '<table style="border-collapse:collapse;font-size:13px"><tr style="background:#f3f4f6"><th style="padding:4px 10px;text-align:left">Fecha</th><th style="padding:4px 10px;text-align:left">Descripción</th><th style="padding:4px 10px;text-align:right">Valor</th></tr>' + filas + '</table>'
+    + (portalUrl ? '<p style="margin-top:18px"><a href="' + _esc(portalUrl) + '" style="background:#3b82f6;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">Subir mis recibos</a></p>' : '')
+    + '<p style="color:#666;font-size:12px">Si algún gasto no es tuyo, responde este correo para corregir la asignación.</p>'
+    + '<p>Contabilidad Pixel Graphic</p></div>';
+  return { asunto: asunto, text: text, html: html };
+}
+
+// Envía un correo por responsable con sus recibos pendientes aún no avisados.
+async function notificarAsignaciones(soloEmail) {
+  var pend = Object.values(recibosTracking).filter(function(r) {
+    return r.estado === 'pendiente' && r.emailResponsable && !r.avisadoEn
+      && (!soloEmail || r.emailResponsable === soloEmail);
+  });
+  if (!pend.length) { showToast('No hay recibos asignados pendientes de avisar.', 'info'); return; }
+
+  var porEmail = {};
+  pend.forEach(function(r) {
+    (porEmail[r.emailResponsable] = porEmail[r.emailResponsable] || { nombre: r.nombreResponsable, items: [] }).items.push(r);
+  });
+  var emails = Object.keys(porEmail);
+  if (!soloEmail && !confirm('Se enviará ' + emails.length + ' correo(s) con ' + pend.length + ' recibo(s)'
+      + (IS_TEST ? ' (versión TEST: todo va al email de pruebas)' : '') + '. ¿Continuar?')) return;
+
+  var ORG_REF = db.collection('org').doc(ORG_ID);
+  var ok = 0, fallos = [];
+  for (var i = 0; i < emails.length; i++) {
+    var em = emails[i], g = porEmail[em];
+    var m = _armarAvisoAsignacion(g.nombre || em.split('@')[0], g.items);
+    try {
+      await enviarCorreoRecibos(em, m.asunto, m.text, m.html);
+      var ahora = new Date().toISOString();
+      for (var j = 0; j < g.items.length; j++) {
+        var r = g.items[j];
+        await ORG_REF.collection('recibos-tracking').doc(r.id).set({ avisadoEn: ahora, notificadoEn: ahora }, { merge: true });
+        r.avisadoEn = ahora; r.notificadoEn = ahora;
+      }
+      await ORG_REF.collection('recibos-notif-log').add({
+        periodoKey: getPeriodKey(), tipo: 'aviso-asignacion', emailDestinatario: em,
+        asunto: m.asunto, cantidad: g.items.length, fecha: ahora
+      });
+      ok++;
+    } catch (e) {
+      fallos.push(em + ': ' + e.message);
+    }
+  }
+  if (fallos.length) showToast('⚠ ' + ok + ' enviado(s), ' + fallos.length + ' con error. ' + fallos[0], 'err');
+  else showToast('✓ ' + ok + ' aviso(s) enviado(s)', 'ok');
+  renderRecibosPage(true);
+}
+
 // ----- Marcar recibo como recibido -----
 async function marcarReciboRecibido(trackKey, urlDrive) {
   try {
@@ -6424,6 +6544,7 @@ async function abrirAsignarRecibo(trackId) {
     + '<input id="asig-nombre" class="settings-input" style="width:100%" placeholder="Nombre">'
     + '<input id="asig-email" class="settings-input" style="width:100%" placeholder="email@pixel-g.com" list="asig-emails">'
     + '<datalist id="asig-emails">' + dl + '</datalist>'
+    + '<label style="font-size:12px"><input type="checkbox" id="asig-avisar" checked> Enviar aviso por correo al responsable</label>'
     + '<div style="display:flex;gap:8px;justify-content:flex-end">'
     + '<button class="btn btn-ghost btn-sm" onclick="document.getElementById(\'asignar-overlay\').remove()">Cancelar</button>'
     + '<button class="btn btn-primary btn-sm" onclick="guardarAsignacionDesdeRecibos()">Guardar</button></div>'
@@ -6466,6 +6587,7 @@ async function guardarAsignacionDesdeRecibos() {
   var nombre = document.getElementById('asig-nombre').value.trim();
   var email = document.getElementById('asig-email').value.trim();
   var alcance = document.querySelector('input[name="asig-alcance"]:checked').value;
+  var avisar = document.getElementById('asig-avisar').checked;
   if (!tr) { msg.textContent = 'Elige una transacción.'; return; }
   if (!email || email.indexOf('@') < 1) { msg.textContent = 'Escribe un email válido.'; return; }
 
@@ -6488,12 +6610,13 @@ async function guardarAsignacionDesdeRecibos() {
       await ORG_REF.collection('asignaciones-recibos').add(datos);
     }
     // La fila elegida se asigna directo (también si ya tenía otro responsable)
-    var upd = { emailResponsable: email, nombreResponsable: nombre, notificadoEn: new Date().toISOString() };
+    var upd = { emailResponsable: email, nombreResponsable: nombre, notificadoEn: '', avisadoEn: '' };
     await ORG_REF.collection('recibos-tracking').doc(trackId).set(upd, { merge: true });
     document.getElementById('asignar-overlay').remove();
     showToast('Asignación guardada', 'ok');
     await cargarAsignaciones();
     await renderRecibosPage(); // aplica la asignación a las demás filas pendientes que coincidan
+    if (avisar) await notificarAsignaciones(email);
   } catch (e) {
     msg.textContent = 'Error: ' + e.message;
   }
@@ -6538,6 +6661,12 @@ async function renderAsignacionesConfig() {
   if (emailRemEl && config.params.recibosEmailRemitente) emailRemEl.value = config.params.recibosEmailRemitente;
   if (diasEl && config.params.recibosDiasRecordatorio) diasEl.value = config.params.recibosDiasRecordatorio;
   if (portalEl && config.params.recibosPortalUrl) portalEl.value = config.params.recibosPortalUrl;
+  var suEl = document.getElementById('recibos-script-url'), stEl = document.getElementById('recibos-script-token'), epEl = document.getElementById('recibos-email-pruebas');
+  if (suEl && config.params.recibosScriptUrl) suEl.value = config.params.recibosScriptUrl;
+  if (stEl && config.params.recibosScriptToken) stEl.value = config.params.recibosScriptToken;
+  if (epEl && config.params.recibosEmailPruebas) epEl.value = config.params.recibosEmailPruebas;
+  var prRow = document.getElementById('recibos-pruebas-row');
+  if (prRow && IS_TEST) prRow.style.display = '';
 
   await cargarAsignaciones();
   _renderAsignacionesTable();
