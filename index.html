@@ -2168,7 +2168,15 @@
     <button id="auth-btn" onclick="doLogin()"
       style="width:100%;background:var(--accent);color:#fff;border:none;border-radius:8px;
              padding:12px;font-size:14px;font-family:var(--font-display);font-weight:600;
-             cursor:pointer;margin-bottom:8px">Entrar</button>
+             cursor:pointer;margin-bottom:12px">Entrar</button>
+    <div id="auth-or" style="display:flex;align-items:center;gap:10px;color:var(--text3);font-size:11px;font-family:var(--font-mono);margin:2px 0 12px">
+      <span style="flex:1;height:1px;background:var(--border)"></span>o<span style="flex:1;height:1px;background:var(--border)"></span></div>
+    <button id="auth-google" onclick="doGoogleLogin()"
+      style="width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f2937;
+             border:1px solid #d0d5dd;border-radius:8px;padding:11px;font-size:14px;font-family:var(--font-display);
+             font-weight:600;cursor:pointer">
+      <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.9 2.4 30.4 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.2C6.5 42.6 14.6 48 24 48z"/></svg>
+      Continuar con Google</button>
   </div>
 </div>
 
@@ -2386,6 +2394,12 @@ async function loadFromFirebase(uid) {
 // ============================================================
 function showAuthScreen() {
   document.getElementById('auth-overlay').style.display = 'flex';
+  ['auth-email', 'auth-pass', 'auth-btn', 'auth-or', 'auth-google'].forEach(function(id) {
+    var el = document.getElementById(id); if (el) el.style.display = '';
+  });
+  var ab = document.getElementById('auth-btn'); if (ab) ab.textContent = 'Entrar';
+  var ag = document.getElementById('auth-google'); if (ag) ag.style.display = 'flex';
+  var ao = document.getElementById('auth-or'); if (ao) ao.style.display = 'flex';
   document.querySelector('.app').style.display = 'none';
   document.getElementById('pin-overlay').style.display = 'none';
 }
@@ -2409,6 +2423,23 @@ async function doLogin() {
       : 'Error: ' + e.message;
     errEl.style.display = 'block';
     document.getElementById('auth-btn').textContent = 'Entrar';
+  }
+}
+
+async function doGoogleLogin() {
+  const errEl = document.getElementById('auth-error');
+  errEl.style.display = 'none';
+  try {
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    await auth.signInWithPopup(provider);
+  } catch(e) {
+    if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return;
+    errEl.textContent = e.code === 'auth/popup-blocked' ? 'El navegador bloqueó la ventana de Google. Permite ventanas emergentes e inténtalo de nuevo.'
+      : e.code === 'auth/operation-not-allowed' ? 'El acceso con Google aún no está activado en Firebase.'
+      : e.code === 'auth/unauthorized-domain' ? 'Este dominio no está autorizado en Firebase (Authentication → Configuración → Dominios autorizados).'
+      : 'Error: ' + e.message;
+    errEl.style.display = 'block';
   }
 }
 
@@ -5682,6 +5713,7 @@ auth.onAuthStateChanged(async (user) => {
     document.getElementById('auth-email').style.display = 'none';
     document.getElementById('auth-pass').style.display = 'none';
     document.querySelector('#auth-overlay button:last-of-type').style.display = 'none';
+    var _ao = document.getElementById('auth-or'); if (_ao) _ao.style.display = 'none';
 
     // Load data from Firebase
     const loaded = await loadFromFirebase(user.uid);
