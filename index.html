@@ -5997,7 +5997,7 @@ async function cargarRecibosTracking(periodoKey) {
 }
 
 // ----- Buscar email asignado para una descripcion -----
-function buscarAsignacion(descripcion, fecha) {
+function buscarAsignacion(descripcion, fecha, tarjeta) {
   if (!descripcion) return null;
   var desc = descripcion.toLowerCase().trim();
   var encontrada = null;
@@ -6007,10 +6007,12 @@ function buscarAsignacion(descripcion, fecha) {
     if (!keyword) return;
     // Si la asignación tiene fecha de compra, debe coincidir con la de la transacción
     if (a.fecha && a.fecha !== (fecha || '')) return;
+    // Idem con la tarjeta (últimos 4 dígitos) si la asignación la define
+    if (a.tarjetaNum && String(a.tarjetaNum).replace(/\D/g, '').slice(-4) !== String(tarjeta || '').replace(/\D/g, '').slice(-4)) return;
     // Match exacto o contenido
     if (desc === keyword || desc.indexOf(keyword) !== -1 || keyword.indexOf(desc) !== -1) {
       // Una asignación con fecha exacta pesa más que una genérica
-      var score = keyword.length + (a.fecha ? 1000 : 0);
+      var score = keyword.length + (a.fecha ? 1000 : 0) + (a.tarjetaNum ? 500 : 0);
       if (score > mejorScore) {
         mejorScore = score;
         encontrada = a;
@@ -6049,8 +6051,15 @@ async function triggerRecibosWorkflow(extractos) {
       // Si ya existe tracking: no crear de nuevo, pero asignar responsable si quedó sin uno
       var existente = recibosTracking[trackKey];
       if (existente) {
+        // Completar tarjeta/titular en recibos creados antes de existir estos campos
+        if (existente.tarjetaNum === undefined && tx.tarjetaNum) {
+          var extra = { tarjetaNum: String(tx.tarjetaNum), titular: tx.titular || '' };
+          await ORG_REF.collection('recibos-tracking').doc(trackKey).set(extra, { merge: true });
+          Object.assign(existente, extra);
+          cambios++;
+        }
         if (!existente.emailResponsable && existente.estado === 'pendiente') {
-          var asigNueva = buscarAsignacion(tx.descripcion, tx.fecha);
+          var asigNueva = buscarAsignacion(tx.descripcion, tx.fecha, tx.tarjetaNum);
           if (asigNueva) {
             var upd = {
               emailResponsable: asigNueva.emailResponsable,
@@ -6065,7 +6074,7 @@ async function triggerRecibosWorkflow(extractos) {
         continue;
       }
 
-      var asignacion = buscarAsignacion(tx.descripcion, tx.fecha);
+      var asignacion = buscarAsignacion(tx.descripcion, tx.fecha, tx.tarjetaNum);
 
       var trackDoc = {
         periodoKey: periodoKey,
@@ -6074,6 +6083,8 @@ async function triggerRecibosWorkflow(extractos) {
         valor: tx.valorOriginal || tx.cargoMes || 0,
         moneda: tx.moneda || 'COP',
         fecha: tx.fecha || '',
+        tarjetaNum: tx.tarjetaNum ? String(tx.tarjetaNum) : '',
+        titular: tx.titular || '',
         emailResponsable: asignacion ? asignacion.emailResponsable : '',
         nombreResponsable: asignacion ? (asignacion.nombreResponsable || '') : '',
         estado: 'pendiente',
@@ -6409,6 +6420,7 @@ async function abrirAsignarRecibo(trackId) {
     + '<label style="font-size:11px;color:var(--text3)">Aplicar a</label>'
     + '<label style="font-size:12px"><input type="radio" name="asig-alcance" value="fecha" checked> Solo las compras de esta fecha</label>'
     + '<label style="font-size:12px"><input type="radio" name="asig-alcance" value="todas"> Todas las fechas de este comercio</label>'
+    + '<label style="font-size:12px" id="asig-lbl-tarjeta"><input type="radio" name="asig-alcance" value="tarjeta"> <span id="asig-txt-tarjeta"></span></label>'
     + '<input id="asig-nombre" class="settings-input" style="width:100%" placeholder="Nombre">'
     + '<input id="asig-email" class="settings-input" style="width:100%" placeholder="email@pixel-g.com" list="asig-emails">'
     + '<datalist id="asig-emails">' + dl + '</datalist>'
@@ -6417,6 +6429,23 @@ async function abrirAsignarRecibo(trackId) {
     + '<button class="btn btn-primary btn-sm" onclick="guardarAsignacionDesdeRecibos()">Guardar</button></div>'
     + '<div id="asig-msg" style="font-size:11px;color:var(--red)"></div></div>';
   document.body.appendChild(ov);
+
+  // La opción por tarjeta depende de la transacción elegida
+  var actualizarOpcionTarjeta = function() {
+    var t = recibosTracking[document.getElementById('asig-tx').value];
+    var lbl = document.getElementById('asig-lbl-tarjeta');
+    var radio = lbl.querySelector('input');
+    if (t && t.tarjetaNum) {
+      lbl.style.display = '';
+      document.getElementById('asig-txt-tarjeta').textContent =
+        'Todas las compras de este comercio con la tarjeta ****' + String(t.tarjetaNum).slice(-4) + (t.titular ? ' (' + t.titular + ')' : '');
+    } else {
+      lbl.style.display = 'none';
+      if (radio.checked) document.querySelector('input[name="asig-alcance"][value="fecha"]').checked = true;
+    }
+  };
+  document.getElementById('asig-tx').addEventListener('change', actualizarOpcionTarjeta);
+  actualizarOpcionTarjeta();
 
   var emailEl = document.getElementById('asig-email');
   emailEl.addEventListener('input', function() {
@@ -6441,14 +6470,15 @@ async function guardarAsignacionDesdeRecibos() {
   if (!email || email.indexOf('@') < 1) { msg.textContent = 'Escribe un email válido.'; return; }
 
   var fecha = alcance === 'fecha' ? (tr.fecha || '') : '';
+  var tarjeta = alcance === 'tarjeta' ? String(tr.tarjetaNum || '') : '';
   var ORG_REF = db.collection('org').doc(ORG_ID);
   try {
     // Reusar la asignación si ya existe una igual (misma descripción y fecha)
     var existente = asignacionesRecibos.find(function(a) {
-      return (a.descripcion || '').toLowerCase() === (tr.descripcion || '').toLowerCase() && (a.fecha || '') === fecha;
+      return (a.descripcion || '').toLowerCase() === (tr.descripcion || '').toLowerCase() && (a.fecha || '') === fecha && (a.tarjetaNum || '') === tarjeta;
     });
     var datos = {
-      descripcion: tr.descripcion, fecha: fecha,
+      descripcion: tr.descripcion, fecha: fecha, tarjetaNum: tarjeta,
       nombreResponsable: nombre, emailResponsable: email,
       actualizadoEn: firebase.firestore.FieldValue.serverTimestamp()
     };
@@ -6490,6 +6520,7 @@ function _renderAsignacionesTable() {
       + '<button class="btn btn-ghost btn-sm" title="Elegir del último extracto" onclick="abrirSelectorTx(' + i + ')">\u25BE Extracto</button>'
       + '</div>'
       + '<input class="settings-input" style="width:110px;font-size:12px" data-asig-id="' + rid + '" data-field="fecha" value="' + esc(a.fecha) + '" placeholder="Fecha compra" title="Opcional: distingue ítems con el mismo nombre">'
+      + '<input class="settings-input" style="width:90px;font-size:12px" data-asig-id="' + rid + '" data-field="tarjetaNum" value="' + esc(a.tarjetaNum) + '" placeholder="Tarjeta ****" title="Opcional: últimos 4 dígitos de la tarjeta">'
       + '<input class="settings-input" style="flex:1;min-width:140px;font-size:12px" data-asig-id="' + rid + '" data-field="nombreResponsable" value="' + esc(a.nombreResponsable) + '" placeholder="Nombre">'
       + '<input class="settings-input" style="flex:2;min-width:180px;font-size:12px" data-asig-id="' + rid + '" data-field="emailResponsable" value="' + esc(a.emailResponsable) + '" placeholder="email@pixel-g.com">'
       + '<button class="btn btn-ghost btn-sm" style="color:var(--red);flex-shrink:0" onclick="eliminarAsignacion(\'' + (a.id || '') + '\', ' + i + ')">\u{1F5D1}</button>'
@@ -6581,7 +6612,7 @@ function abrirSelectorTx(idx) {
 
 function agregarAsignacionRecibo() {
   _syncAsignacionesDesdeDOM();
-  asignacionesRecibos.push({ id: '', descripcion: '', fecha: '', nombreResponsable: '', emailResponsable: '' });
+  asignacionesRecibos.push({ id: '', descripcion: '', fecha: '', tarjetaNum: '', nombreResponsable: '', emailResponsable: '' });
   _renderAsignacionesTable();
 }
 
@@ -6617,6 +6648,7 @@ async function guardarAsignaciones() {
     if (byId[id]) {
       a.descripcion = byId[id].descripcion || a.descripcion;
       a.fecha = byId[id].fecha !== undefined ? byId[id].fecha : (a.fecha || '');
+      a.tarjetaNum = byId[id].tarjetaNum !== undefined ? byId[id].tarjetaNum.replace(/\D/g, '').slice(-4) : (a.tarjetaNum || '');
       a.nombreResponsable = byId[id].nombreResponsable || a.nombreResponsable;
       a.emailResponsable = byId[id].emailResponsable || a.emailResponsable;
     }
@@ -6631,6 +6663,7 @@ async function guardarAsignaciones() {
       var datos = {
         descripcion: a.descripcion,
         fecha: a.fecha || '',
+        tarjetaNum: a.tarjetaNum || '',
         nombreResponsable: a.nombreResponsable || '',
         emailResponsable: a.emailResponsable,
         actualizadoEn: firebase.firestore.FieldValue.serverTimestamp()
