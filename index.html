@@ -1229,11 +1229,84 @@
   .auth-google:hover { background: var(--surface-hover); }
   .auth-error { color: #F0473A; background: rgba(240,71,58,.1); border: 1px solid rgba(240,71,58,.4); border-radius: 8px; padding: 8px 10px; font-size: 12px; text-align: center; }
   .auth-note { margin-top: 16px; font-size: 12px; color: var(--subtle); }
+
+  /* ============================================================
+     MÓVIL v2 — barra superior + menú lateral desplegable (patrón de la plantilla Pixel)
+     ============================================================ */
+  .mb-bar, .mb-scrim { display: none; }
+  @media (max-width: 768px) {
+    html, body { overflow-x: hidden; }
+    .app { display: block; }
+    .mb-bar { display: flex; position: fixed; top: 0; left: 0; right: 0; height: 52px; z-index: 150; align-items: center; gap: 12px; padding: 0 12px; background: var(--ds-surface); border-bottom: 1px solid var(--border); }
+    .mb-btn { width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; flex: none; }
+    .mb-logo { height: 26px; width: auto; display: block; }
+    .mb-per { margin-left: auto; font-size: 12px; color: var(--muted); background: var(--chip); border-radius: 8px; padding: 6px 10px; white-space: nowrap; }
+    .mb-scrim { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 190; opacity: 0; pointer-events: none; transition: opacity .2s; }
+    body.menu-open .mb-scrim { opacity: 1; pointer-events: auto; }
+    body.menu-open { overflow: hidden; }
+
+    /* el sidebar pasa a ser un cajón (anula las reglas de la barra inferior) */
+    .sidebar { position: fixed !important; top: 0 !important; bottom: 0 !important; left: 0 !important; right: auto !important;
+      width: 280px !important; min-width: 0 !important; max-width: 86vw; height: 100% !important; flex-direction: column !important;
+      border-right: 1px solid var(--border) !important; border-top: 0 !important; padding: 18px 14px !important; z-index: 200;
+      overflow-y: auto !important; justify-content: flex-start !important; align-items: stretch !important; gap: 0 !important;
+      transform: translateX(-102%); transition: transform .22s ease; }
+    body.menu-open .sidebar { transform: none; }
+    .sidebar .logo { display: flex !important; }
+    .nav-section-label, .nav-section { display: block !important; }
+    #sidebar-user, .period-selector, .theme-toggle { display: flex !important; }
+    .period-selector { flex-direction: column; }
+    #sidebar-logout[style*="display:none"] { display: none !important; }
+    .nav-item { flex-direction: row !important; flex: none !important; min-width: 0 !important; font-size: 14px !important; padding: 12px !important; gap: 10px !important; text-align: left !important; }
+    .nav-icon { font-size: 0 !important; }
+    .nav-item .badge { position: static !important; margin-left: auto; }
+
+    .main { margin-left: 0 !important; padding: 52px 0 0 !important; width: 100%; }
+    .page { padding: 16px 14px 28px !important; }
+    .page-header, [style*="justify-content:space-between"][style*="margin-bottom:20px"] { flex-wrap: wrap; gap: 10px; }
+    .page-title { font-size: 16px !important; }
+
+    /* cuadrículas con estilo en línea → una o dos columnas */
+    [style*="grid-template-columns:2fr 1fr 1fr"], [style*="grid-template-columns:1fr 1fr 1fr 1fr"], [style*="grid-template-columns:1fr 1fr 1fr"],
+    .charts-grid, .member-cards-grid, .grid-2, .socio-cards { grid-template-columns: 1fr !important; }
+    .grid-4, .grid-3, .upload-grid { grid-template-columns: 1fr 1fr !important; gap: 10px !important; }
+    .grid-4 .card, .grid-3 .card { padding: 12px !important; }
+    .card-value { font-size: 18px !important; }
+    .kpi-ticker { flex-wrap: wrap; }
+
+    /* tablas con scroll horizontal dentro de su tarjeta */
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+    table { min-width: 560px; }
+    .filters, .cfg-tabs { flex-wrap: wrap; }
+    .cfg-tabs { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+    .cfg-tab { flex: none; white-space: nowrap; }
+    .settings-row { flex-direction: column; align-items: flex-start; gap: 8px; }
+    .settings-input, .filter-select, .search-input { max-width: 100%; }
+    .btn { min-height: 36px; }
+
+    /* modales como hoja inferior */
+    .overlay { align-items: flex-end !important; padding: 0 !important; }
+    .modal { width: 100% !important; max-width: 100% !important; border-radius: 12px 12px 0 0 !important; max-height: 92vh; overflow-y: auto; }
+    .toast { left: 12px !important; right: 12px !important; max-width: none !important; }
+    #auth-overlay .auth-card { width: min(320px, 100%); }
+    .auth-grid { opacity: .7; }
+  }
+  @media (max-width: 480px) {
+    .grid-4, .grid-3, .upload-grid { grid-template-columns: 1fr !important; }
+    .page { padding: 14px 12px 24px !important; }
+  }
 </style>
 </head>
 <body>
 
 <div class="app" style="display:none">
+  <!-- BARRA SUPERIOR MÓVIL -->
+  <header class="mb-bar">
+    <button class="mb-btn" onclick="toggleMenuMovil()" aria-label="Abrir menú"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+    <img id="mb-logo" class="mb-logo" src="pixel-logo-oscuro.png" alt="Pixel Graphic">
+    <span class="mb-per" id="mb-per"></span>
+  </header>
+  <div class="mb-scrim" onclick="toggleMenuMovil(false)"></div>
   <!-- SIDEBAR -->
   <aside class="sidebar">
     <div class="logo">
@@ -2888,6 +2961,11 @@ function cfgTab(t, noSave) {
 // Para cada actualización nueva: agrega una entrada AL INICIO de CHANGELOG. La versión y la fecha
 // que se ven en toda la app salen siempre de la primera entrada.
 var CHANGELOG = [
+  { v: '2.1.0', fecha: '2026-12-04', titulo: 'Versión móvil optimizada', items: [
+    ['mejora', 'En el celular ahora hay una barra superior con el logo y el período, y un menú lateral desplegable (☰) en lugar de la barra inferior.'],
+    ['mejora', 'Tarjetas, gráficas y cuadrículas se acomodan en una o dos columnas; las tablas se desplazan horizontalmente sin romper la pantalla.'],
+    ['mejora', 'Ventanas emergentes como hoja inferior, pestañas de Configuración deslizables y botones de mayor tamaño para el dedo.']
+  ] },
   { v: '2.0.0', fecha: '2026-12-03', titulo: 'Gran actualización: Recibos y Soportes, avisos automáticos y nueva interfaz', items: [
     ['nuevo', 'Recibos y Soportes: asigna cada gasto de tarjeta a un responsable y haz seguimiento hasta que suba su comprobante.'],
     ['nuevo', 'Avisos por correo al asignar un recibo y recordatorios automáticos configurables (horas, días y festivos) hasta que se suba el recibo.'],
@@ -3051,7 +3129,12 @@ function renderAyuda() {
 }
 document.addEventListener('DOMContentLoaded', pintarVersion);
 
+function toggleMenuMovil(f) {
+  var o = (typeof f === 'boolean') ? f : !document.body.classList.contains('menu-open');
+  document.body.classList.toggle('menu-open', o);
+}
 function navigate(page) {
+  toggleMenuMovil(false);
 
   // Block guest access to editing pages
   if (guestMode && (page === 'carga' || page === 'configuracion')) {
@@ -5270,6 +5353,7 @@ function _pintarTema() {
   var d = _esOscuro();
   var l = document.getElementById('theme-label'); if (l) l.textContent = d ? 'Oscuro' : 'Claro';
   var im = document.getElementById('sidebar-logo-img'); if (im) im.src = d ? 'pixel-logo-claro.png' : 'pixel-logo-oscuro.png';
+  var mb = document.getElementById('mb-logo'); if (mb) mb.src = d ? 'pixel-logo-claro.png' : 'pixel-logo-oscuro.png';
   var li = document.getElementById('login-logo'); if (li) li.src = d ? 'pixel-logo-claro.png' : 'pixel-logo-oscuro.png';
 }
 function _cGrid() { return document.documentElement.classList.contains('dark') ? '#2b3542' : '#e7e2dc'; }
@@ -6115,6 +6199,13 @@ function autoDetectPeriod() {
     MONTHS_ES[activePeriod.month - 1] + ' ' + activePeriod.year;
 }
 
+(function () {
+  var src = document.getElementById('period-text'), dst = document.getElementById('mb-per');
+  if (!src || !dst) return;
+  var sync = function () { dst.textContent = src.textContent; };
+  new MutationObserver(sync).observe(src, { childList: true, characterData: true, subtree: true });
+  sync();
+})();
 initTheme();
 
 // Firebase auth state listener — main entry point
